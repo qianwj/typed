@@ -56,10 +56,7 @@ import (
 // of the return value.
 func TryCast[T any](v any) option.Option[T] {
 	value, ok := v.(T)
-	if !ok {
-		return option.Empty[T]()
-	}
-	return option.Of(value)
+	return option.Wrap(value, ok)
 }
 
 // Cast asserts v's dynamic type as T and returns the outcome as a
