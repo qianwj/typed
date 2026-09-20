@@ -34,3 +34,19 @@ func ExampleIsNil() {
 	// true
 	// true
 }
+
+// ExampleCast shows the typed wrapper around Go's `value, ok := v.(T)`
+// assertion: the assertion itself, the Result-shaped failure that names
+// both the actual and target types, and the typed-nil edge case.
+func ExampleCast() {
+	var value any = 42
+	fmt.Println(objects.Cast[int](value).Map(func(n int) int { return n * 2 }).OrElse(0))
+	fmt.Println(objects.Cast[int64](value).IsFailure())
+	fmt.Println(objects.Cast[int](nil).IsFailure())
+	fmt.Println(objects.Cast[*int]((*int)(nil)).IsSuccess())
+	// Output:
+	// 84
+	// true
+	// true
+	// true
+}

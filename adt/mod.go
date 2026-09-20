@@ -20,10 +20,13 @@
 // (`option.Of`, `result.Wrap`, `either.Left[…]`) without an
 // import-by-import cross-reference tax.
 //
-// The [Cast] helper stays in the umbrella `adt` package: it is not
-// a value type, just a typed-alternative to Go's type assertion that
-// returns a Result on outcome. It is the only thing this top-level
-// package exports.
+// The dynamic-value helpers that historically lived in this umbrella
+// package — [Cast], plus [IsNil] and [TryCast] — moved to the
+// [utils/objects] subpackage, where they belong alongside Equals
+// and the rest of the reflect-based introspection helpers. The adt
+// module now exports no symbols of its own; the package survives as
+// the umbrella documentation and the namespace of the three
+// subpackages above.
 //
 // Why a separate module? They are value types, not utilities in
 // the same sense as a nil-check helper or a JSON codec; the `adt`
@@ -32,25 +35,3 @@
 // This module depends only on the Go standard library and the
 // `option` / `result` / `either` subpackages in the same module.
 package adt
-
-import (
-	"fmt"
-	"reflect"
-
-	"github.com/qianwj/typed/adt/result"
-)
-
-// Cast asserts v's dynamic type as T and returns the outcome as a Result.
-// It performs a type assertion, not a conversion: an int32 cannot be cast
-// to int64. For an interface T, v's dynamic type must implement T.
-//
-// A mismatch or a nil interface returns Failure with the actual and target
-// types in the error. A matching typed nil returns Success containing that
-// nil value. Cast does not panic on a failed assertion.
-func Cast[T any](v any) result.Result[T] {
-	value, ok := v.(T)
-	if !ok {
-		return result.Failure[T](fmt.Errorf("adt.Cast: cannot assert %T as %v", v, reflect.TypeFor[T]()))
-	}
-	return result.Success(value)
-}

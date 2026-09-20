@@ -4,7 +4,7 @@ import (
 	"sync"
 
 	"github.com/qianwj/typed/adt/option"
-	"github.com/qianwj/typed/adt"
+	"github.com/qianwj/typed/utils/objects"
 )
 
 // Pool caches temporary values for reuse, reducing allocation and GC pressure.
@@ -50,7 +50,7 @@ func (p *Pool[T]) Get() option.Option[T] {
 	value := p.container.Get()
 	return option.OfNullable(value).
 		FlatMap(func(v any) option.Option[T] {
-			return adt.Cast[T](v).Option()
+			return objects.Cast[T](v).Option()
 		})
 }
 
