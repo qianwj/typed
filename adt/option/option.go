@@ -1,3 +1,16 @@
+// Package option provides [Option][T] — a typed container that may or may
+// not hold a value of type T, and the typed alternative to `(T, bool)`.
+//
+// Option models presence-or-absence as a separate `present` flag rather than
+// relying on a nil check on the value. That gives value types (`int`,
+// `string`, `struct{}`) the same first-class treatment as pointer-like types.
+// The zero value of Option is absent; constructors (`Empty`, `Of`,
+// `OfNullable`, `Wrap`) build the two forms. Methods (`Get`, `OrElse`,
+// `OrElseGet`, `OrElseThrow`, `IfPresent`, `Filter`, `Map`, `FlatMap`)
+// cover access, defaulting, and chaining.
+//
+// Option is not an interface, which lets its methods declare their own type
+// parameters (`Map[R]`, `FlatMap[R]`) under Go 1.27's generic methods.
 package option
 
 import (
@@ -227,4 +240,3 @@ func (o Option[T]) FlatMap[R any](f func(T) Option[R]) Option[R] {
 	}
 	return f(o.value)
 }
-

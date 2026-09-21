@@ -1,3 +1,16 @@
+// Package result provides [Result][T] — the typed alternative to Go's
+// `(T, error)` shape.
+//
+// A Result is either a success carrying a value of type T, or a failure
+// carrying a non-nil error. The constructors are [Success], [Failure], and
+// [Wrap]; the latter is the bridge from the idiomatic `(T, error)` pair.
+// Inspection methods (`IsSuccess`, `IsFailure`, `Value`, `Unwrap`,
+// `Error`, `OrElse`, `OrElseGet`, `Recover`) cover access and defaulting.
+// Combinators (`Map`, `FlatMap`, `MapError`, `Option`) chain operations
+// while short-circuiting on failure.
+//
+// Result is not an interface, which lets its methods declare their own type
+// parameters (`Map[R]`, `FlatMap[R]`) under Go 1.27's generic methods.
 package result
 
 import (

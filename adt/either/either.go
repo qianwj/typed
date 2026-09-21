@@ -1,3 +1,16 @@
+// Package either provides [Either][L, R] — a tagged-union value type that
+// holds exactly one of two values: a Left of type L or a Right of type R.
+//
+// The conventional reading is "Left = failure, Right = success"; [Right][error, T]
+// is the typed equivalent of Go's idiomatic `(T, error)` pair. Constructors
+// are [Left] and [Right]; predicates (`IsLeft`, `IsRight`), safe accessors
+// (`Left` / `Right` returning [option.Option]), zero-or-fallback variants
+// (`LeftOrZero`, `RightOrZero`), and combinators (`MapLeft`, `MapRight`,
+// `FlatMapLeft`, `FlatMapRight`, `Fold`) cover the rest.
+//
+// Either is not an interface, which lets its methods declare their own type
+// parameters (`MapLeft[L2]`, `MapRight[R2]`, `FlatMapLeft[L2]`,
+// `FlatMapRight[R2]`) under Go 1.27's generic methods.
 package either
 
 import (
