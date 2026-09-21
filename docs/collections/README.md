@@ -167,8 +167,8 @@ top100 := queues.NewPriorityQueue(100, cmp.Less[int])
 | --- | --- |
 | `NewPriorityQueue(capacity, less)` | Construct an empty queue ordered by `less(a, b)` (true means "a before b"). `capacity` is required: `> 0` bounds the queue to that many elements (top-K); `== 0` is unbounded; `< 0` panics. |
 | `Push(data T) bool` | Insert `data`. Returns `true` if the queue accepted it, `false` if the bounded queue dropped it. O(log n) unbounded; O(K + log K) bounded; O(log K) when below capacity. |
-| `Pop() adt.Option[T]` | Remove and return the highest-priority element, or `Empty[T]()` if empty. O(log n). |
-| `Peek() adt.Option[T]` | Return the highest-priority element without removing it, or `Empty[T]()` if empty. O(1). |
+| `Pop() option.Option[T]` | Remove and return the highest-priority element, or `Empty[T]()` if empty. O(log n). |
+| `Peek() option.Option[T]` | Return the highest-priority element without removing it, or `Empty[T]()` if empty. O(1). |
 | `Size() int` | Current size. |
 | `Capacity() int` | The upper bound passed to the constructor; `0` if unbounded. |
 
@@ -349,9 +349,9 @@ m.Range(10, 30).Collect() // entries for 10 and 20
 | `Get(k) (V, bool) / GetOrDefault(k, fallback) / Contains(k)` | Comparator-based lookup; O(log n). |
 | `Remove(k) (V, bool)` | Delete and return the old value if present; O(log n). |
 | `Size() / IsEmpty() / Clear()` | Entry count, emptiness, or reset while retaining the comparator. |
-| `First() / Last()` | `adt.Option[Entry[K, V]]` for the least/greatest key; O(log n). |
-| `Floor(k) / Ceiling(k)` | Nearest entry at or before / at or after k; `adt.Option[Entry[K, V]]`, O(log n). |
-| `Lower(k) / Higher(k)` | Strict predecessor / successor; `adt.Option[Entry[K, V]]`, O(log n). |
+| `First() / Last()` | `option.Option[Entry[K, V]]` for the least/greatest key; O(log n). |
+| `Floor(k) / Ceiling(k)` | Nearest entry at or before / at or after k; `option.Option[Entry[K, V]]`, O(log n). |
+| `Lower(k) / Higher(k)` | Strict predecessor / successor; `option.Option[Entry[K, V]]`, O(log n). |
 | `Range(from, to)` | Ordered snapshot stream over `[from, to)` under the comparator; O(log n + k) for k results. Equal or reversed bounds yield an empty stream. |
 | `ForEach(func(K, V))` | Visits all entries in comparator order; callbacks must not mutate the tree. |
 | `Keys() / Values() / Entries()` | Independent ArrayLists in key order. |

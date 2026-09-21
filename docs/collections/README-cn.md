@@ -247,9 +247,9 @@ m.Range(10, 30).Collect() // entries for 10 and 20
 | `Get(k) (V, bool) / GetOrDefault(k, fallback) / Contains(k)` | 按比较器查询；O(log n)。 |
 | `Remove(k) (V, bool)` | 删除并返回旧值及是否存在；O(log n)。 |
 | `Size() / IsEmpty() / Clear()` | 大小、是否为空、清空；清空后保留比较器。 |
-| `First() / Last()` | 最小/最大键对应的 `adt.Option[Entry[K, V]]`；O(log n)。 |
-| `Floor(k) / Ceiling(k)` | 不大于/不小于 k 的最近条目；返回 `adt.Option[Entry[K, V]]`，O(log n)。 |
-| `Lower(k) / Higher(k)` | 严格前驱/后继；返回 `adt.Option[Entry[K, V]]`，O(log n)。 |
+| `First() / Last()` | 最小/最大键对应的 `option.Option[Entry[K, V]]`；O(log n)。 |
+| `Floor(k) / Ceiling(k)` | 不大于/不小于 k 的最近条目；返回 `option.Option[Entry[K, V]]`，O(log n)。 |
+| `Lower(k) / Higher(k)` | 严格前驱/后继；返回 `option.Option[Entry[K, V]]`，O(log n)。 |
 | `Range(from, to)` | 比较器顺序下 `[from, to)` 的有序快照流；k 项结果耗时 O(log n + k)，相等或反向边界返回空流。 |
 | `ForEach(func(K, V))` | 按比较器顺序遍历；回调不得修改树结构。 |
 | `Keys() / Values() / Entries()` | 按键顺序返回独立 ArrayList。 |

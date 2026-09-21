@@ -39,11 +39,12 @@ The package provides:
 ```go
 import (
     "github.com/qianwj/typed/concurrency"
-    "github.com/qianwj/typed/adt"
+        "github.com/qianwj/typed/adt/option"
+    "github.com/qianwj/typed/adt/result"
 )
 ```
 
-`concurrency` depends on `adt` because both `BoundedBlockingQueue.TryPoll` and `UnboundedBlockingQueue.TryPoll` return an `adt.Option[T]`, matching the rest of the toolkit's "may be absent" convention.
+`concurrency` depends on `adt` because both `BoundedBlockingQueue.TryPoll` and `UnboundedBlockingQueue.TryPoll` return an `option.Option[T]`, matching the rest of the toolkit's "may be absent" convention.
 
 The package is its own `go.mod` module; import it independently of `collections` / `reactivex` / `control` / `utils`.
 
@@ -53,7 +54,7 @@ Go's built-in `chan T` is a perfectly good bounded blocking queue — when you h
 
 You reach for `BoundedBlockingQueue[T]` when you want the toolkit's surface area on top of a channel:
 
-- **Option return for non-blocking probes.** `TryPoll` returns an `adt.Option[T]` in the same shape as `Stack.Pop` / `Queue.Pop`, so the result composes with the rest of the toolkit instead of forcing a `(value, ok)` round-trip.
+- **Option return for non-blocking probes.** `TryPoll` returns an `option.Option[T]` in the same shape as `Stack.Pop` / `Queue.Pop`, so the result composes with the rest of the toolkit instead of forcing a `(value, ok)` round-trip.
 - **Context-aware blocking.** `PushWithContext` / `PollWithContext` let you compose with timeouts, deadlines, and shutdown signals without inventing your own goroutine-and-channel dance on top of `Push` / `Poll`.
 - **A uniform generic API.** `Size` instead of `len`, `Capacity` instead of `cap`, `Option` instead of `(T, bool)`. Same vocabulary as the rest of Typed.
 - **Power-of-two capacity rounding.** `Capacity()` always returns a power of two, convenient for callers that want a bitmask.
@@ -86,16 +87,16 @@ The zero value is not usable; always go through the constructor.
 | `Push(data T)` | Enqueue. **Blocks** while the queue is full; wakes as soon as a slot frees up. |
 | `Poll() T` | Dequeue and return. **Blocks** while the queue is empty; wakes as soon as an element arrives. |
 | `PushWithContext(ctx, data T) error` | Context-aware `Push`. Blocks until the queue has space or `ctx` is canceled; returns `ctx.Err()` and does not enqueue on cancellation. |
-| `PollWithContext(ctx) adt.Result[T]` | Context-aware `Poll`. Blocks until an element is available or `ctx` is canceled; returns `adt.Success(value)` on success and `adt.Failure[T](ctx.Err())` on cancellation. |
+| `PollWithContext(ctx) result.Result[T]` | Context-aware `Poll`. Blocks until an element is available or `ctx` is canceled; returns `result.Success(value)` on success and `result.Failure[T](ctx.Err())` on cancellation. |
 
-Blocking uses the underlying `chan T` directly. `Push` is `ch <- data`, `Poll` is `<-ch`. `PushWithContext` and `PollWithContext` add a `case <-ctx.Done()` to the same `select`, so cancellation composes for free: when the `ctx.Done()` branch is selected, `PushWithContext` returns `ctx.Err()` without enqueuing, while `PollWithContext` returns `adt.Failure[T](ctx.Err())` without dequeuing.
+Blocking uses the underlying `chan T` directly. `Push` is `ch <- data`, `Poll` is `<-ch`. `PushWithContext` and `PollWithContext` add a `case <-ctx.Done()` to the same `select`, so cancellation composes for free: when the `ctx.Done()` branch is selected, `PushWithContext` returns `ctx.Err()` without enqueuing, while `PollWithContext` returns `result.Failure[T](ctx.Err())` without dequeuing.
 
 ### Non-blocking variants
 
 | Method | Behaviour |
 | --- | --- |
 | `TryPush(data T) bool` | Enqueue if a slot is free. Returns `true` on success, `false` immediately if the queue is full. |
-| `TryPoll() adt.Option[T]` | Dequeue if anything is available. Returns a present `Option` on success, an empty `Option` immediately if the queue is empty. |
+| `TryPoll() option.Option[T]` | Dequeue if anything is available. Returns a present `Option` on success, an empty `Option` immediately if the queue is empty. |
 
 These never wait, which is what you want for `select { ... default: ... }` style logic and for backpressure policies that prefer "drop the work" or "shed load" over "block the caller". `TryPoll` returns an `Option` rather than a `(T, bool)` pair because that is the toolkit-wide convention for "may be absent", shared with `Stack.Pop`, `Queue.Pop`, and `Deque.PopFront` / `PopBack`.
 
@@ -122,7 +123,7 @@ Because the queue is a channel under the hood, the trade-offs versus a hand-roll
 | Capacity | set at `make` | set at `NewBoundedBlockingQueue`; rounded up to the next power of two |
 | Bounded by default | no (`make(chan T)` is unbuffered) | yes — capacity is required |
 | Blocking send / receive | `ch <- v` / `<-ch` | `Push(v)` / `Poll()` |
-| Non-blocking probe | wrap in `select { default: }` | `TryPush() bool` / `TryPoll() adt.Option[T]` |
+| Non-blocking probe | wrap in `select { default: }` | `TryPush() bool` / `TryPoll() option.Option[T]` |
 | Context-aware blocking | wrap in `select { case <-ctx.Done(): }` | `PushWithContext` / `PollWithContext` |
 | `len(ch)` | yes, but not synchronised with ops | `Size()` — same semantics, also not synchronised |
 | Throughput (1P1C) | ~30 ns/op (tight microbench) | ~210 ns/op (tight microbench) |
@@ -248,7 +249,7 @@ No capacity argument — the queue grows on demand.
 | `Push(data T)` | Enqueue. **Never blocks** — the queue is unbounded. |
 | `Poll() T` | Dequeue and return. **Blocks** while the queue is empty; wakes as soon as an element arrives. |
 | `PushWithContext(ctx, data T) error` | Context-aware `Push`. Returns `ctx.Err()` without enqueuing when ctx is already canceled; otherwise behaves like `Push`. |
-| `PollWithContext(ctx) adt.Result[T]` | Context-aware `Poll`. Blocks until an element is available or ctx is canceled; returns `adt.Success(value)` on success and `adt.Failure[T](ctx.Err())` on cancellation. |
+| `PollWithContext(ctx) result.Result[T]` | Context-aware `Poll`. Blocks until an element is available or ctx is canceled; returns `result.Success(value)` on success and `result.Failure[T](ctx.Err())` on cancellation. |
 
 `PollWithContext` spawns a one-shot watcher goroutine that wakes any blocked `cond.Wait` when ctx is canceled. The goroutine exits as soon as `PollWithContext` returns, so the cost is one goroutine per `PollWithContext` call — fine for shutdown signals, not something you want in a tight loop.
 
@@ -259,7 +260,7 @@ No capacity argument — the queue grows on demand.
 | Method | Behaviour |
 | --- | --- |
 | `TryPush(data T) bool` | Enqueue. **Never fails** — the queue is unbounded, so this always returns `true`. |
-| `TryPoll() adt.Option[T]` | Dequeue if anything is available. Returns a present `Option` on success, an empty `Option` immediately if the queue is empty. |
+| `TryPoll() option.Option[T]` | Dequeue if anything is available. Returns a present `Option` on success, an empty `Option` immediately if the queue is empty. |
 
 ### Observability
 
@@ -463,7 +464,7 @@ process()
 | API | Behavior |
 | --- | --- |
 | `NewPool[T any](creator func() T) *Pool[T]` | Construct a pool without calling creator. A nil creator panics; concurrent cache misses may call it concurrently. |
-| `Get() adt.Option[T]` | Wrap a cached value or creator result in an Option. A miss without a creator, or a nil result including typed nil, returns an empty Option. |
+| `Get() option.Option[T]` | Wrap a cached value or creator result in an Option. A miss without a creator, or a nil result including typed nil, returns an empty Option. |
 | `Put(value T)` | Return a value for possible reuse. A nil interface is ignored; typed nil values are supported. |
 
 Creator results may be nil, producing an empty Option. A cached typed nil also produces an empty Option without retrying creator. Non-nil values such as `0`, `false`, `""`, and non-nil empty slices remain present. A creator of mutable objects should return independent objects. `Get` and `Put` are safe for concurrent calls, but acquired objects are not automatically safe for concurrent mutation. Do not copy a Pool after first use.

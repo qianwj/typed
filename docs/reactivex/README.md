@@ -35,7 +35,7 @@ Go 1.27+ is required because methods like `Flowable.Map[R]` / `Flowable.Scan[R]`
 import "github.com/qianwj/typed/reactivex"
 ```
 
-Blocking consumption of `Single` and `Maybe` returns types from `github.com/qianwj/typed/adt`; this module depends on `adt`.
+Blocking consumption of `Single` and `Maybe` returns types from the `adt` value-type subpackages — `result.Result[T]` for `Single`, `result.Result[option.Option[T]]` for `Maybe`. This module depends on `adt/result` and `adt/option`.
 
 ## Core types
 
@@ -229,14 +229,14 @@ Compared to `Flowable[T]`:
 ```go
 type Single[T any] struct { /* ... */ }
 
-func NewSingle[T any](fn func() adt.Result[T]) Single[T]
+func NewSingle[T any](fn func() result.Result[T]) Single[T]
 
 // Reactive subscription
 func (s Single[T]) Subscribe(onSuccess func(T), onError func(error)) Subscription
 
 // Blocking consumption
-func (s Single[T]) Await() adt.Result[T]
-func (s Single[T]) AwaitWithContext(ctx context.Context) adt.Result[T]
+func (s Single[T]) Await() result.Result[T]
+func (s Single[T]) AwaitWithContext(ctx context.Context) result.Result[T]
 
 // Non-blocking check
 func (s Single[T]) Done() bool
@@ -248,7 +248,7 @@ func (s Single[T]) Zip[U, R any](other Single[U], combine func(T, U) R) Single[R
 func (s Single[T]) AndThen[R any](next Single[R]) Single[R]
 ```
 
-The source and `Await` both return `Result[T]`: `Success(value)` or `Failure[T](err)`. For an existing `(T, error)` function, return `adt.Wrap(loadConfig())` from the source closure. To use Go's `(T, error)` form, call `single.Await().Unwrap()`; otherwise compose directly with Result methods such as `Map` and `OrElse`.
+The source and `Await` both return `Result[T]`: `Success(value)` or `Failure[T](err)`. For an existing `(T, error)` function, return `result.Wrap(loadConfig())` from the source closure. To use Go's `(T, error)` form, call `single.Await().Unwrap()`; otherwise compose directly with Result methods such as `Map` and `OrElse`.
 
 `AwaitWithContext` returns `Failure(ctx.Err())` when the wait is canceled. An already completed result takes precedence over cancellation; otherwise an already canceled context prevents starting the source. Canceling a wait does not cancel a running source or overwrite its eventual result.
 
@@ -277,7 +277,7 @@ Composition is lazy and connects completion callbacks: operators do not call `Aw
 
 ### Use cases
 
-- **Cache warm-up**: `var cfg = reactivex.NewSingle(func() adt.Result[Config] { return adt.Wrap(loadConfig()) })` — multiple callers `Await` the same `Single`, the underlying fn runs once.
+- **Cache warm-up**: `var cfg = reactivex.NewSingle(func() result.Result[Config] { return result.Wrap(loadConfig()) })` — multiple callers `Await` the same `Single`, the underlying fn runs once.
 - **One-shot async computation** with a typed return (HTTP fetch on demand, expensive calculation).
 - **Bridge from a callback-based API** to a typed value.
 
@@ -296,7 +296,7 @@ Terminal states:
 ```go
 type Maybe[T any] struct { /* ... */ }
 
-func NewMaybe[T any](fn func() adt.Result[adt.Option[T]]) Maybe[T]
+func NewMaybe[T any](fn func() result.Result[option.Option[T]]) Maybe[T]
 // Success(Of(value)) → OnSuccess; Success(Empty[T]()) → OnComplete.
 // Failure[Option[T]](err) → OnError.
 
@@ -306,8 +306,8 @@ func (m Maybe[T]) Subscribe(
     onError func(error),
 ) Subscription
 
-func (m Maybe[T]) Await() adt.Result[adt.Option[T]]
-func (m Maybe[T]) AwaitWithContext(ctx context.Context) adt.Result[adt.Option[T]]
+func (m Maybe[T]) Await() result.Result[option.Option[T]]
+func (m Maybe[T]) AwaitWithContext(ctx context.Context) result.Result[option.Option[T]]
 
 func (m Maybe[T]) Done() bool
 
@@ -329,8 +329,8 @@ The outer Result describes success or failure; the inner Option describes whethe
 Presence follows the inner Option: `Success(Of(value))` preserves `0` and nil as present values. Context handling and cached-result precedence follow Single's rules above.
 
 ```go
-value, err := reactivex.NewMaybe(func() adt.Result[adt.Option[string]] {
-    return adt.Success(adt.Empty[string]())
+value, err := reactivex.NewMaybe(func() result.Result[option.Option[string]] {
+    return result.Success(option.Empty[string]())
 }).Await().Unwrap()
 if err != nil {
     return err

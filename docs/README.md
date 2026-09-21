@@ -29,8 +29,8 @@ Each file follows a five-section shape — **Import → Why → API → Example 
 
 - 🟢 [`adt`](./adt/README.md) — `Option[T]`, a value that may be absent.
 - 🟡 [`adt`](./adt/README.md) — `Result[T]`, success / failure, and bridges to and from `(T, error)`.
-- 🟰 [`utils/objects`](./utils/objects/README.md) — `IsNil` / `Equals`, with `Equal(T) bool` dispatch and nil-vs-empty normalisation.
-- 📦 [`utils/json`](./utils/json/README.md) — `Encode` / `Decode`, a `Result`-style codec on top of `encoding/json/v2`.
+- 🟰 [`utils/objects`](./utils/README.md#utilsobjects) — `IsNil` / `Equals` / `Cast` / `TryCast`, with `Equal(T) bool` dispatch and nil-vs-empty normalisation.
+- 📦 [`utils/json`](./utils/README.md#utilsjson) — `Encode` / `Decode`, a `Result`-style codec on top of `encoding/json/v2`.
 
 ## Reading paths
 

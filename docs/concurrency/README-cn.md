@@ -36,11 +36,12 @@
 ```go
 import (
     "github.com/qianwj/typed/concurrency"
-    "github.com/qianwj/typed/adt"
+        "github.com/qianwj/typed/adt/option"
+    "github.com/qianwj/typed/adt/result"
 )
 ```
 
-`concurrency` 依赖 `adt`,因为 `BoundedBlockingQueue.TryPoll` 和 `UnboundedBlockingQueue.TryPoll` 都返回 `adt.Option[T]`,与工具集其他地方的“可能缺席”约定保持一致。
+`concurrency` 依赖 `adt`,因为 `BoundedBlockingQueue.TryPoll` 和 `UnboundedBlockingQueue.TryPoll` 都返回 `option.Option[T]`,与工具集其他地方的“可能缺席”约定保持一致。
 
 `concurrency` 是独立的 `go.mod` 模块,可以单独引用,不依赖 `collections` / `reactivex` / `control` / `utils` 中的任何一个。
 
@@ -50,7 +51,7 @@ Go 内置的 `chan T` 本身就是一个相当不错的有界阻塞队列——�
 
 下面这些场景下,你会想要 `BoundedBlockingQueue[T]` 套在 channel 外面:
 
-- **非阻塞探测返回 `Option`。** `TryPoll` 返回 `adt.Option[T]`,与 `Stack.Pop` / `Queue.Pop` 同形,可以直接与工具集其他 API 链式组合,不需要再写 `(value, ok)` 风格的对偶。
+- **非阻塞探测返回 `Option`。** `TryPoll` 返回 `option.Option[T]`,与 `Stack.Pop` / `Queue.Pop` 同形,可以直接与工具集其他 API 链式组合,不需要再写 `(value, ok)` 风格的对偶。
 - **带 context 的阻塞。** `PushWithContext` / `PollWithContext` 让你直接跟超时、deadline、关停信号配合,不需要在 `Push` / `Poll` 外面再自己包一层 goroutine + channel。
 - **风格一致的泛型 API。** 用 `Size` 不用 `len`、用 `Capacity` 不用 `cap`、用 `Option` 不用 `(T, bool)`——与 Typed 其他部分用同一套词汇。
 - **2 的幂容量向上取整。** `Capacity()` 总是返回 2 的幂,需要做位掩码的下游用起来方便。
@@ -83,16 +84,16 @@ q := concurrency.NewBoundedBlockingQueue[Job](1024)
 | `Push(data T)` | 入队。**队列满时阻塞**,直到腾出空位。 |
 | `Poll() T` | 出队并返回。**队列空时阻塞**,直到有新元素。 |
 | `PushWithContext(ctx, data T) error` | 带 context 的 `Push`。阻塞到队列有空位或 `ctx` 取消;取消时返回 `ctx.Err()`,元素不入队。 |
-| `PollWithContext(ctx) adt.Result[T]` | 带 context 的 `Poll`。阻塞到有元素可取或 `ctx` 取消;成功时返回 `adt.Success(value)`,取消时返回 `adt.Failure[T](ctx.Err())`。 |
+| `PollWithContext(ctx) result.Result[T]` | 带 context 的 `Poll`。阻塞到有元素可取或 `ctx` 取消;成功时返回 `result.Success(value)`,取消时返回 `result.Failure[T](ctx.Err())`。 |
 
-阻塞直接走底层的 `chan T`:`Push` 就是 `ch <- data`,`Poll` 就是 `<-ch`。`PushWithContext` / `PollWithContext` 在同一个 `select` 上多一个 `case <-ctx.Done()`,从而零成本支持取消:当 `select` 选中 `ctx.Done()` 分支时,`PushWithContext` 返回 `ctx.Err()` 且元素不入队;`PollWithContext` 返回 `adt.Failure[T](ctx.Err())` 且不取出元素。
+阻塞直接走底层的 `chan T`:`Push` 就是 `ch <- data`,`Poll` 就是 `<-ch`。`PushWithContext` / `PollWithContext` 在同一个 `select` 上多一个 `case <-ctx.Done()`,从而零成本支持取消:当 `select` 选中 `ctx.Done()` 分支时,`PushWithContext` 返回 `ctx.Err()` 且元素不入队;`PollWithContext` 返回 `result.Failure[T](ctx.Err())` 且不取出元素。
 
 ### 非阻塞 API
 
 | 方法 | 行为 |
 | --- | --- |
 | `TryPush(data T) bool` | 有空位时入队,成功返回 `true`;队列满时立即返回 `false`。 |
-| `TryPoll() adt.Option[T]` | 队列非空时出队,成功返回 present 的 `Option`;空队列时立即返回空 `Option`。 |
+| `TryPoll() option.Option[T]` | 队列非空时出队,成功返回 present 的 `Option`;空队列时立即返回空 `Option`。 |
 
 这些方法永不等待,正好用于 `select { ... default: ... }` 风格,以及“满了就丢”或“满了就降级”这种背压策略,不需要起额外的 watcher goroutine。`TryPoll` 返回 `Option` 而非 `(T, bool)`,是工具集通用的“可能缺席”约定,与 `Stack.Pop` / `Queue.Pop` / `Deque.PopFront` / `PopBack` 一致。
 
@@ -119,7 +120,7 @@ q := concurrency.NewBoundedBlockingQueue[Job](1024)
 | 容量 | 在 `make` 时设置 | 在 `NewBoundedBlockingQueue` 时设置;向上取整到 2 的幂 |
 | 默认是否有界 | 否(`make(chan T)` 无缓冲) | 是——必须传 capacity |
 | 阻塞发送 / 接收 | `ch <- v` / `<-ch` | `Push(v)` / `Poll()` |
-| 非阻塞探测 | 套 `select { default: }` | `TryPush() bool` / `TryPoll() adt.Option[T]` |
+| 非阻塞探测 | 套 `select { default: }` | `TryPush() bool` / `TryPoll() option.Option[T]` |
 | 带 context 的阻塞 | 套 `select { case <-ctx.Done(): }` | `PushWithContext` / `PollWithContext` |
 | `len(ch)` | 有,但与操作之间没有同步保证 | `Size()` —— 同样的语义,同样不串行化 |
 | 吞吐(1P1C) | ~30 ns/op(微基准) | ~210 ns/op(微基准) |
@@ -223,7 +224,7 @@ q := concurrency.NewUnboundedBlockingQueue[*Job]()
 | `Push(data T)` | 入队。**永不阻塞**——队列无界。 |
 | `Poll() T` | 出队并返回。**队列空时阻塞**,直到有新元素。 |
 | `PushWithContext(ctx, data T) error` | 带 context 的 `Push`。ctx 已被取消时直接返回 `ctx.Err()` 不入队;否则行为同 `Push`。 |
-| `PollWithContext(ctx) adt.Result[T]` | 带 context 的 `Poll`。阻塞到有元素或 ctx 取消;成功时返回 `adt.Success(value)`,取消时返回 `adt.Failure[T](ctx.Err())`。 |
+| `PollWithContext(ctx) result.Result[T]` | 带 context 的 `Poll`。阻塞到有元素或 ctx 取消;成功时返回 `result.Success(value)`,取消时返回 `result.Failure[T](ctx.Err())`。 |
 
 `PollWithContext` 会起一个一次性的 watcher goroutine,ctx 取消时唤醒所有 `cond.Wait` 的 goroutine。这个 goroutine 在 `PollWithContext` 返回时立刻退出,所以代价是每次调用多一个 goroutine——关停场景下没问题,紧循环里就别用。
 
@@ -234,7 +235,7 @@ q := concurrency.NewUnboundedBlockingQueue[*Job]()
 | 方法 | 行为 |
 | --- | --- |
 | `TryPush(data T) bool` | 入队。**永不失败**——队列无界,所以始终返回 `true`。 |
-| `TryPoll() adt.Option[T]` | 队列非空时出队,成功返回 present 的 `Option`;空队列时立即返回空 `Option`。 |
+| `TryPoll() option.Option[T]` | 队列非空时出队,成功返回 present 的 `Option`;空队列时立即返回空 `Option`。 |
 
 ### 状态查询
 
@@ -378,7 +379,7 @@ Apple M5 Pro(Go 1.27,darwin/arm64)上:
 | API | 行为 |
 | --- | --- |
 | `NewPool[T any](creator func() T) *Pool[T]` | 构造时不调用 creator。nil creator 会 panic；并发未命中时可能并发调用 creator。 |
-| `Get() adt.Option[T]` | 用 Option 包装缓存值或 creator 的结果。没有 creator 时未命中，或结果为 nil（含 typed nil），均返回空 Option。 |
+| `Get() option.Option[T]` | 用 Option 包装缓存值或 creator 的结果。没有 creator 时未命中，或结果为 nil（含 typed nil），均返回空 Option。 |
 | `Put(value T)` | 归还值供后续尝试复用。nil 接口会被忽略，支持 typed nil。 |
 
 creator 可以返回 nil，此时得到空 Option。取到缓存的 typed nil 也返回空 Option，不会重试 creator。`0`、`false`、`""` 和非 nil 的空切片仍是存在的值。创建可变对象时，每次调用应返回独立对象。`Get` 和 `Put` 支持并发调用，但取出的对象不会因此自动支持并发修改。Pool 首次使用后不得复制。

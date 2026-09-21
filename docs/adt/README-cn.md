@@ -2,103 +2,126 @@
 
 [![codecov](https://codecov.io/gh/qianwj/typed/graph/badge.svg?flag=adt)](https://codecov.io/gh/qianwj/typed)
 
-强类型的代数数据类型 —— 显式建模「存在 / 缺失」「成功 / 失败」「这一变体 / 那一变体」的值类型。本包提供三种类型：
+带类型的代数数据类型 —— 把"存在 / 缺失"、"成功 / 失败"、"这个变体 / 那个变体"显式建模出来的值类型。三种类型现在分别位于各自的子包中；`adt` umbrella 模块仅作为命名空间存在，并只承载文档。
 
-- [`Option[T]`](#optionalt) —— 单一类型的零或一个。`(T, bool)` 的类型化替代。
-- [`Result[T]`](#resultt) —— 携带 `T` 的成功，或携带非 nil `error` 的失败。`(T, error)` 的类型化替代。
-- [`Either[L, R]`](#eitherl-r) —— 两种值中恰好取一。前两种类型的通用 tagged-union 原语。
+- [`option.Option[T]`](../adt/option/README-cn.md) —— 零或一个单一类型的值，是 `(T, bool)` 的类型化替代。位于 `adt/option`。
+- [`result.Result[T]`](../adt/result/README-cn.md) —— 成功时携带 `T`，失败时携带非 nil 的 `error`，是 `(T, error)` 的类型化替代。位于 `adt/result`。
+- [`either.Either[L, R]`](../adt/either/README-cn.md) —— 恰好两个值中的一个，是通用的 tagged-union 原语。位于 `adt/either`。
 
 > **Typed** 工具集的一部分。Looking for the English version? See [README.md](./README.md)。
 
 ## 目录
 
-- [包导入](#包导入)
-- [为什么放在同一个包](#为什么放在同一个包)
-- [`Option[T]`](#optionalt)
-- [`Result[T]`](#resultt)
-- [`Either[L, R]`](#eitherl-r)
-- [`Cast[T]`](#castt)
-- [如何选择](#如何选择)
-- [相关阅读](#相关阅读)
+- [目录结构](#目录结构)
+- [为什么拆成三个子包？](#为什么拆成三个子包)
+- [`option.Option[T]`](#optionalt)
+- [`result.Result[T]`](#resultt)
+- [`either.Either[L, R]`](#eitherl-r)
+- [`objects.Cast[T]` / `objects.TryCast[T]`](#objects-castt--objects-trycastt)
+- [它们之间怎么选](#它们之间怎么选)
+- [与其他包的关系](#与其他包的关系)
 
-## 包导入
+## 目录结构
 
-```go
-import "github.com/qianwj/typed/adt"
+```text
+adt/
+├── mod.go            (package adt) —— 只承载包文档；不导出任何符号
+├── option/
+│   ├── option.go     (package option)
+│   └── option_test.go (package option, internal)
+├── result/
+│   ├── result.go     (package result)
+│   └── result_test.go (package result, internal)
+└── either/
+    ├── either.go     (package either)
+    └── either_test.go (package either, internal)
 ```
 
-三种类型共享同一个 import —— `adtOption`、`adtResult`、`adtEither`。
+每个值类型只依赖 Go 标准库和 `option`（`Option()` 桥接在 `option` 包里）。`Either` 还会依赖 `option` 来实现 `Left` / `Right` 安全访问器。整体没有循环依赖。
 
-## 为什么放在同一个包
+`adt` umbrella 包的唯一作用就是承载你现在正在读的跨切文档。调用方应该直接导入子包：
 
-三种类型共享同一套词汇（present / absent / success / failure / left / right），并以惯用方式相互引用：
+```go
+import (
+    "github.com/qianwj/typed/adt/option"
+    "github.com/qianwj/typed/adt/result"
+    "github.com/qianwj/typed/adt/either"
+)
+```
 
-- `Result.Option` 返回 `Option[T]` —— 成功转 present，失败转 absent。
-- `Either.Left` / `Either.Right` 返回 `Option[L]` / `Option[R]` —— tagged union 的安全访问器。
+## 为什么拆成三个子包？
 
-放进同一个包让这些关系在调用点显而易见，省去多 import 的摩擦。独立的 module（`typed/adt` 而非 `typed/utils/adt`）表明这些是值类型，不是 `objects.IsNil` 或 JSON codec 那种意义上的工具——消费者可以只依赖值类型，不用连带拉入 `utils/*` 其他代码。
+三种类型共用同一套词汇（present / absent / success / failure / left / right），并以符合习惯的方式互相引用：
 
-`adt` 只依赖 Go 标准库。`OfNullable` 在包内通过 `reflect` 判断 nil，不引用 `utils/objects`；依赖方向是 `utils/json → adt`，不会从 `adt` 反向依赖 `utils`。
+- `result.Result.Option()` 返回一个 [`option.Option`](../adt/option/README-cn.md) —— 成功变成 present，失败变成 absent。
+- `either.Either.Left()` / `either.Either.Right()` 返回 [`option.Option`](../adt/option/README-cn.md) —— tagged union 的安全访问器。
 
-## `Option[T]`
+把它们各自放进一个子包，调用点会更短（`option.Of`、`result.Wrap`、`either.Left[…]`），也避免了"每次 import 一次"的累计开销。依赖方向是单向、无环的：`either → option`，`result → option`。umbrella 模块存在的意义就是给这三个子包一个共同的父级路径。
 
-`Option[T]` 是一个容器，可能持有也可能不持有类型 `T` 的值。`Option` 要么 present（携带 `T`），要么 absent（无值）。`Option` 的零值就是 absent，等价于 `Empty[T]()`。
+把 `adt` 单独做成一个模块（而不是塞到 `typed/utils/adt`），相当于明确表态"这是值类型，不是 `objects.IsNil`、JSON 编解码那种通用工具"—— 消费者依赖值类型时不需要拉进无关的 `utils/*` 代码。
 
-`Option` 不是接口，所以方法可以声明自己的类型参数（`Map[R]`、`FlatMap[R]`）—— Go 1.27+ 的泛型方法特性。
+历史上位于这个 umbrella 包里的动态值内省辅助函数 —— `Cast`、`IsNil`、`TryCast`、`Equals` —— 已经搬到 [`utils/objects`](../utils/README-cn.md#utilsobjects)。详见下面的 [`objects.Cast[T]` / `objects.TryCast[T]`](#objects-castt--objects-trycastt) 一节。
+
+## `option.Option[T]`
+
+位于 [`adt/option`](../adt/option/README-cn.md)。`Option[T]` 是一个容器，可能持有类型 `T` 的值，也可能不持有。一个 `Option` 要么是 present（携带一个 `T`），要么是 absent（没有值）。`Option` 的零值就是 absent，等价于 `option.Empty[T]()`。
+
+`Option` 不是 interface，这让它自己的方法可以声明自己的类型参数（`Map[R]`、`FlatMap[R]`）—— 这是 Go 1.27+ 的 generic-method 特性。
 
 ### 为什么不直接用 `(T, bool)`？
 
-- 调用点自我解释；组合子可以链式拼装，不用每一步散落 `if ok { ... }`。
-- `Option` 对值类型（`int` / `string` / `struct{}`）与指针类型一视同仁 —— 它携带独立的 `present` 标志位，而不是依赖"对值做 nil 检查"。`int` 不存在"零值还是缺省"的歧义。
-- 不会让 `Result[T]` 之类需要 `(T, error)` 形态的组合子和"是否缺席"耦合到一起。
+- 调用点自带说明性；组合子可以链式写下去，不用每步都散落 `if ok { ... }` 分支。
+- `Option` 对值类型（`int` / `string` / `struct{}`）和指针类类型一视同仁 —— 它带一个明确的 `present` flag，不依赖对值的 nil 检查。这样 `int` 不会有"到底是零还是缺失"的歧义。
+- `result.Result[T]` 之类的 `(T, error)` 形态组合子跟"是否缺失"完全解耦。
 
 ### 构造
 
-| 工厂 | 语义 |
+| 工厂函数 | 语义 |
 |---|---|
-| `Empty[T any]() Option[T]` | 不携带值；零值 `Option[T]{}` 等价。 |
-| `Of[T any](value T) Option[T]` | 携带 `value`；**对 typed nil（如 `nil *Foo` 作为指针型 `T`）会 panic**。 |
-| `OfNullable[T any](value T) Option[T]` | 用 Go 的 nil 语义判断：对指针 / map / slice / chan / func / interface 的 nil 返回 `Empty`，否则 `Of(value)`。 |
+| `option.Empty[T any]() Option[T]` | 不携带值。`Option[T]{}` 零值与之等价。 |
+| `option.Of[T any](value T) Option[T]` | 携带 `value`。**对 typed nil 会 panic**（比如传 `nil *Foo` 当成指针类型 `T`）。 |
+| `option.OfNullable[T any](value T) Option[T]` | 按 Go 的 nil 语义处理：nil 指针 / map / slice / chan / func / interface 走 `Empty`；其它情况等价于 `Of(value)`。 |
+| `option.Wrap[T any](value T, present bool) Option[T]` | 把 `(T, bool)` 这种 lookup API 返回的形态适配成 `Option[T]`。`present=true` 等价于 `Of(value)`；`present=false` 等价于 `Empty[T]()`。`value` 参数原样存下来，但在 `present` 为 false 时通过任何 `Option` 方法都拿不到。
 
-> 选 `Of` 还是 `OfNullable` 取决于 `T` 的语义：值类型用 `Of`；指针型 / 接口型用 `OfNullable`。
+> `Of` 和 `OfNullable` 按 `T` 选：值类型用 `Of`；指针类 / interface 类型用 `OfNullable`。`Wrap` 用在 API 边界，调用方本来就在返回 `(T, bool)`。
 
 ### 状态查询
 
 | 方法 | 说明 |
 |---|---|
-| `IsPresent() bool` | 携带值。 |
+| `IsPresent() bool` | 是否携带值。 |
 | `IsEmpty() bool` | `!IsPresent()`。 |
 
 ### 取值
 
-| 方法 | 缺席时行为 |
+| 方法 | absent 时的行为 |
 |---|---|
-| `Get() T` | **panic**（「Get on empty Option」）。 |
-| `OrElse(default T) T` | 返回 `default`；`default` 总是被求值。 |
-| `OrElseGet(f func() T) T` | 返回 `f()`；仅缺席时调用。 |
-| `OrElseThrow(errMsg string) (T, error)` | 缺席时返回 `(零值, errors.New(errMsg))`；出席时返回 `(value, nil)`。**不 panic**，名字沿用 Java `Option.orElseThrow` 的约定，但遵循 Go 显式 `(T, error)`。 |
+| `Get() T` | **panic**（"Get on empty Option"）。 |
+| `OrElse(default T) T` | 返回 `default`。`default` 总是会被求值。 |
+| `OrElseGet(f func() T) T` | 返回 `f()`。`f` 只在 absent 时才运行。 |
+| `OrElseThrow(errMsg string) (T, error)` | absent 时返回 `(zero, errors.New(errMsg))`；present 时返回 `(value, nil)`。**不会 panic** —— 命名沿用 Java `Option.orElseThrow` 的惯例，并适配到 Go 显式的 `(T, error)`。 |
 
 ### 副作用
 
 | 方法 | 说明 |
 |---|---|
-| `IfPresent(f func(T))` | 出席时调 `f`；缺席时不动。 |
-| `IfPresentOrElse(present func(T), absent func())` | 二选一，恰好一个会被调。 |
+| `IfPresent(f func(T))` | present 时调用 `f`；absent 时什么都不做。 |
+| `IfPresentOrElse(present func(T), absent func())` | 两个 callback 里恰好一个被调用。 |
 
-### 链式 transform
+### 链式变换
 
 | 方法 | 说明 |
 |---|---|
-| `Filter(predicate func(T) bool) Option[T]` | 出席且 `predicate(value) == true` 时返回自身；否则返回 `Empty`。缺席时不会调用 `predicate`。 |
-| `Map[R](f func(T) R) Option[R]` | 缺席返回 `Empty[R]`，**不会调用** `f`。 |
-| `FlatMap[R](f func(T) Option[R]) Option[R]` | 缺席时**不会调用** `f`；`f` 自身返回 `Option[R]` 时直接采用。 |
+| `Filter(predicate func(T) bool) Option[T]` | 当 present 且 `predicate(value) == true` 时返回自身；否则返回 `Empty`。receiver 为 absent 时不会调用 `predicate`。 |
+| `Map[R](f func(T) R) Option[R]` | absent 时返回 `Empty[R]`；**不会调用** `f`。 |
+| `FlatMap[R](f func(T) Option[R]) Option[R]` | absent 时**不会调用** `f`。调用时，以 `f` 返回的 `Option[R]` 作为结果。 |
 
 ### 例子
 
 ```go
-import "github.com/qianwj/typed/adt"
+import "github.com/qianwj/typed/adt/option"
 
-o := adt.OfNullable(findUser(id))
+o := option.OfNullable(findUser(id))
 name, err := o.Map(func(u User) string { return u.Name }).
     OrElseThrow("user not found")
 if err != nil {
@@ -108,33 +131,33 @@ useName(name)
 ```
 
 ```go
-opt := adt.Of(42)
+opt := option.Of(42)
 opt.IfPresent(func(v int) { fmt.Println(v) }) // 42
 
-empty := adt.Empty[int]()
-v := empty.OrElseGet(func() int { return compute() }) // 仅此处调用 compute
+empty := option.Empty[int]()
+v := empty.OrElseGet(func() int { return compute() }) // compute 仅在此运行
 ```
 
-## `Result[T]`
+## `result.Result[T]`
 
-`Result[T]` 是可能失败的操作结果。`Result` 要么是携带 `T` 的成功，要么是携带非 nil error 的失败。
+位于 [`adt/result`](../adt/result/README-cn.md)。`Result[T]` 是可能失败的操作的结果。要么是携带类型 `T` 值的成功，要么是携带非 nil error 的失败。
 
-`Result` 的零值是「携带 nil error 的失败」；调用方应该始终通过 `Success` / `Failure` 构造并通过方法检查。
+`Result` 的零值是携带 nil error 的失败；调用方应该始终通过 `result.Success` / `result.Failure` 来构造，通过方法来检查。
 
 ### 为什么不直接用 `(T, error)`？
 
-- 显式 `Result` 让调用点自我解释，组合子可以链式拼接，不用每一步散落 `if err != nil`。
-- 形态刻意比泛型 `Result[T, E]` 简单：错误通道始终是标准 `error`，保持和普通 Go 代码的互操作不需要自定义 error 装箱。
+- 用显式的 `Result` 让调用点自带说明性，组合子可以链式写下去，不用每步散落 `if err != nil` 分支。
+- 这个形态刻意做得比泛型的 `Result[T, E]` 更简单 —— error 通道永远是标准 `error`，跟普通 Go 代码互操作时不需要为自定义错误做装箱。
 
 ### 构造
 
-| 工厂 | 语义 |
+| 工厂函数 | 语义 |
 |---|---|
-| `Success[T any](value T) Result[T]` | 携带 `value`。 |
-| `Failure[T any](err error) Result[T]` | 携带 `err`。**对 nil error 会 panic**——nil error 必须走 `Success`。 |
-| `Wrap[T any](value T, err error) Result[T]` | Go 惯用 `(T, error)` 的桥。`err == nil` 时成功，否则失败。`value` 两种情况都会存，但只有成功时能通过方法读到。 |
+| `result.Success[T any](value T) Result[T]` | 携带 `value`。 |
+| `result.Failure[T any](err error) Result[T]` | 携带 `err`。**err 为 nil 时会 panic** —— nil error 只能通过 `Success` 构造。 |
+| `result.Wrap[T any](value T, err error) Result[T]` | Go 惯用 `(T, error)` 到 `Result[T]` 的正向桥。`err == nil` 时为成功，否则为失败。`value` 两种情况下都原样存储，但只有成功时才能通过方法取出。 |
 
-`Wrap` 的两个适用场景：`(T, error)` API 边界的末端，调用方想继续在 `Result` 流水线（Map / FlatMap / OrElse / ...）里跑；以及从 `Result` 链回到普通 Go 错误处理的桥。
+`Wrap` 用在两类调用点：`(T, error)` API 边界上希望继续走 `Result` 管道（Map / FlatMap / OrElse 等）；以及从 `Result` 链回到普通 Go 错误处理的桥。
 
 ### 状态查询
 
@@ -145,62 +168,62 @@ v := empty.OrElseGet(func() int { return compute() }) // 仅此处调用 compute
 
 ### 取值
 
-| 方法 | 失败时行为 |
+| 方法 | 失败时的行为 |
 |---|---|
-| `Value() T` | **panic**，panic 值就是底层 error。 |
-| `Unwrap() (T, error)` | 返回 `(零值, err)`，不 panic，把 error 交给调用方处理。是 `Wrap` 的反方向桥。 |
-| `Error() error` | 返回 error，成功时为 nil。 |
-| `OrElse(default T) T` | 返回 `default`；`default` 总是被求值。 |
-| `OrElseGet(f func() T) T` | 返回 `f()`，仅失败时调用。 |
-| `Recover(f func(error) T) T` | 失败时调 `f(err)` 并返回其结果；成功时原值不动。错误感知的 fallback。 |
+| `Value() T` | **panic** 并附上底层 error。 |
+| `Unwrap() (T, error)` | 返回 `(zero, err)`。不会 panic —— 把 error 抛给调用方。是 `Wrap` 的反向桥。 |
+| `Error() error` | 返回 error；成功时返回 nil。 |
+| `OrElse(default T) T` | 返回 `default`。`default` 总是会被求值。 |
+| `OrElseGet(f func() T) T` | 返回 `f()`。`f` 只在失败时才运行。 |
+| `Recover(f func(error) T) T` | 失败时调用 `f(err)` 并返回其结果；成功值原样返回。错误感知的 fallback。 |
 
-### 桥接
+### 桥
 
 | 方法 | 说明 |
 |---|---|
-| `Option() Option[T]` | 成功 → present `Option`；失败 → absent `Option`，error 被丢掉。仅在调用方已经决定可以丢弃 error 时使用。 |
+| `Option() Option[T]` | 成功 → present `Option`；失败 → absent `Option`。error 被丢弃 —— 仅当调用方已经决定可以丢掉错误通道时使用。 |
 
-### 链式 transform
+### 链式变换
 
 | 方法 | 说明 |
 |---|---|
-| `Map[R](f func(T) R) Result[R]` | 失败时返回带相同 error 的 `Result[R]`，**不会调用** `f`。 |
-| `FlatMap[R](f func(T) Result[R]) Result[R]` | 失败时不会调用 `f`。调用时直接采用 `f` 返回的 `Result[R]`。 |
-| `MapError(f func(error) error) Result[T]` | 失败时调 `f(err)`；成功时原值不动。把底层 error 包成高层描述再上抛很有用。 |
+| `Map[R](f func(T) R) Result[R]` | 失败时返回携带同一 error 的失败结果；**不会调用** `f`。 |
+| `FlatMap[R](f func(T) Result[R]) Result[R]` | 失败时不会调用 `f`。调用时，以 `f` 返回的 `Result[R]` 作为结果。 |
+| `MapError(f func(error) error) Result[T]` | 失败时调用 `f(err)`；成功原样返回。常用于在把 `Result` 抛到上层之前给底层错误套一层描述。 |
 
 ### 例子
 
 ```go
-import "github.com/qianwj/typed/adt"
+import "github.com/qianwj/typed/adt/result"
 
-r := adt.Wrap(loadProfile(id))
-// r 是 Result[Profile]，err 为 nil 即成功，否则失败。
+r := result.Wrap(loadProfile(id))
+// r 是 Result[Profile]：err 为 nil 时成功，否则失败。
 
 name := r.Map(func(p Profile) string { return p.Name }).
     Recover(func(err error) string {
         if errors.Is(err, ErrNotFound) {
             return "anonymous"
         }
-        return "" // 任何其他 error → 空名
+        return "" // 其它错误 → 空名
     })
 ```
 
-## `Either[L, R]`
+## `either.Either[L, R]`
 
-`Either[L, R]` 是一个 tagged-union 值类型，恰好持有两种值中的一种：类型 `L` 的 `Left` 或类型 `R` 的 `Right`。约定俗成的读法是**「Left = 失败，Right = 成功」**——比如 `Right[error, T]` 是 Go 惯用 `(T, error)` 元组的类型化等价物。
+位于 [`adt/either`](../adt/either/README-cn.md)。`Either[L, R]` 是一个 tagged-union 值类型，恰好持有两个值中的一个：类型 `L` 的 `Left`，或类型 `R` 的 `Right`。约定俗成的读法是 **"Left = 失败，Right = 成功"** —— 比如 `either.Right[error, T]` 就对应 Go 惯用的 `(T, error)` 对。
 
-### 为什么用 tagged union？
+### 为什么要 tagged union？
 
-Go 的 `(T, error)` 在单点调用处很顺手，但一旦值要在多个中间函数之间流转就显得笨拙：每一步都得传递 `error` 变量并重复 nil 检查。`Either` 把两侧都变成一等公民，因此一个可能以两种方式失败的函数可以返回 `Either[errA, errB]`，一个可能产生两种值类型的函数可以返回 `Either[T, U]`。调用方用 `IsLeft` / `IsRight` 或 `Fold` 组合子选对应分支。
+Go 的 `(T, error)` 形态用在一处调用很顺手，但只要这个值要在多处中间函数之间穿梭就会变别扭：每一步都要带着一个 `error` 变量，还要重复 nil 检查。`Either` 把两侧都当成一等公民，于是可能以两种不同方式失败的函数可以返回 `Either[errA, errB]`，可能产出两种类型之一的函数可以返回 `Either[T, U]`。调用点用 `IsLeft` / `IsRight` 或 `Fold` 组合子挑分支。
 
 ### 构造
 
-| 工厂 | 语义 |
+| 工厂函数 | 语义 |
 |---|---|
-| `Left[L, R any](l L) Either[L, R]` | 携带 `l`。`Either` 的零值是持有 `L` 零值的 `Left`。 |
-| `Right[L, R any](r R) Either[L, R]` | 携带 `r`。 |
+| `either.Left[L, R any](l L) Either[L, R]` | 携带 `l`。`Either` 的零值是 `L` 零值的 `Left`。 |
+| `either.Right[L, R any](r R) Either[L, R]` | 携带 `r`。 |
 
-### 谓词
+### 判别
 
 | 方法 | 说明 |
 |---|---|
@@ -213,29 +236,29 @@ Go 的 `(T, error)` 在单点调用处很顺手，但一旦值要在多个中间
 |---|---|
 | `Left() Option[L]` | `IsLeft()` 时 present，`IsRight()` 时 absent。 |
 | `Right() Option[R]` | `IsRight()` 时 present，`IsLeft()` 时 absent。 |
-| `LeftOrZero() L` | 返回 `Left` 值，`Right` 时返回 `L` 零值。读错一侧无所谓时用这个。 |
-| `RightOrZero() R` | `LeftOrZero` 的镜像。 |
+| `LeftOrZero() L` | 返回 `Left` 的值；`Right` 时返回 `L` 的零值。读错一侧无害时使用。 |
+| `RightOrZero() R` | 与 `LeftOrZero` 对称。 |
 
-安全访问器返回 `Option`，这样调用方可以和别处已有的同套组合子链式拼装。
+安全访问器返回 `Option`，于是调用点可以用跟别处相同的组合子继续链式写下去。
 
 ### 组合子
 
-`MapLeft` / `MapRight` 和 `FlatMapLeft` / `FlatMapRight` 显式选择要操作的分支；遇到另一侧时均原样透传，不调用回调。`FlatMapLeft` 保持 `R` 不变，允许改变 `L`；`FlatMapRight` 保持 `L` 不变，允许改变 `R`。两者的回调均可返回 `Left` 或 `Right`，因此链式调用可以切换分支。用 `Fold` 汇合两个分支。
+`MapLeft` / `MapRight` 和 `FlatMapLeft` / `FlatMapRight` 显式选择分支。每个方法都会把另一侧原样传下去而不调用它的 callback。`FlatMapLeft` 固定 `R`、允许 `L` 变化；`FlatMapRight` 固定 `L`、允许 `R` 变化。两个 callback 都可以返回 `Left` 或 `Right`，于是链式写法可以跳分支。用 `Fold` 来消费两侧。
 
 | 方法 | 说明 |
 |---|---|
-| `MapLeft[L2](f func(L) L2) Either[L2, R]` | 只在 `Left` 上调 `f`；`Right` 分支原样透传。 |
-| `MapRight[R2](f func(R) R2) Either[L, R2]` | 只在 `Right` 上调 `f`；`Left` 原样透传。 |
-| `FlatMapLeft[L2](f func(L) Either[L2, R]) Either[L2, R]` | `Left` 时直接返回 `f` 产生的 `Either`；`Right` 原样透传，不调用 `f`。 |
-| `FlatMapRight[R2](f func(R) Either[L, R2]) Either[L, R2]` | `Right` 时直接返回 `f` 产生的 `Either`；`Left` 原样透传，不调用 `f`。 |
-| `Fold[T](onLeft func(L) T, onRight func(R) T) T` | 二选一，恰好一个回调会被调用并返回其结果。「挑对分支」的规范模式。 |
+| `MapLeft[L2](f func(L) L2) Either[L2, R]` | 只在 `Left` 上调用 `f`；`Right` 分支原样传下去。 |
+| `MapRight[R2](f func(R) R2) Either[L, R2]` | 只在 `Right` 上调用 `f`；`Left` 原样传下去。 |
+| `FlatMapLeft[L2](f func(L) Either[L2, R]) Either[L2, R]` | 在 `Left` 上返回 `f` 产出的 `Either`；`Right` 不调用 `f` 直接传下去。 |
+| `FlatMapRight[R2](f func(R) Either[L, R2]) Either[L, R2]` | 在 `Right` 上返回 `f` 产出的 `Either`；`Left` 不调用 `f` 直接传下去。 |
+| `Fold[T](onLeft func(L) T, onRight func(R) T) T` | 恰好调用两个 callback 之一并返回其结果。"挑对分支"的规范组合子。 |
 
 ### 例子
 
 ```go
-import "github.com/qianwj/typed/adt"
+import "github.com/qianwj/typed/adt/either"
 
-result := adt.Right[error, int](42)
+result := either.Right[error, int](42)
 val := result.Right().Get() // val == 42
 ```
 
@@ -248,50 +271,60 @@ msg := result.Fold(
 ```
 
 ```go
-result := adt.Left[string, int]("missing").
-    FlatMapLeft(func(problem string) adt.Either[error, int] {
+result := either.Left[string, int]("missing").
+    FlatMapLeft(func(problem string) either.Either[error, int] {
         if problem == "missing" {
-            return adt.Right[error, int](21)
+            return either.Right[error, int](21)
         }
-        return adt.Left[error, int](errors.New(problem))
+        return either.Left[error, int](errors.New(problem))
     }).
-    FlatMapRight(func(n int) adt.Either[error, string] {
-        return adt.Right[error, string](fmt.Sprintf("value: %d", n*2))
+    FlatMapRight(func(n int) either.Either[error, string] {
+        return either.Right[error, string](fmt.Sprintf("value: %d", n*2))
     })
 fmt.Println(result.Right().Get()) // value: 42
 ```
 
-## `Cast[T]`
+## `objects.Cast[T]` / `objects.TryCast[T]`
 
-`Cast[T any](v any) Result[T]` 执行类型断言，类型不匹配时不会 panic。目标为具体类型时，动态类型必须与其相同；目标为接口时，动态类型必须实现该接口。它不会执行 `int32` 到 `int64` 这样的类型转换。
+位于 [`utils/objects`](../utils/README-cn.md#utilsobjects)。最初的 `Cast[T]` 在动态值辅助函数被重新归到 `utils/objects`（与 `IsNil`、`Equals`、`TryCast` 同处）时离开了 `adt` umbrella。`adt` umbrella 包本身现在不导出任何符号。
 
 ```go
-adt.Cast[int](42).OrElse(0)           // 42
-adt.Cast[int64](int32(42)).IsFailure() // true
-adt.Cast[int](nil).IsFailure()        // true
-adt.Cast[*int]((*int)(nil)).IsSuccess() // true：类型匹配的 typed nil
+import "github.com/qianwj/typed/utils/objects"
+
+objects.Cast[int](42).OrElse(0)               // 42
+objects.Cast[int64](int32(42)).IsFailure()   // true
+objects.Cast[int](nil).IsFailure()            // true
+objects.Cast[*int]((*int)(nil)).IsSuccess()   // true: 类型匹配的 typed nil
+
+objects.TryCast[int]("oops").OrElse(0)        // 0（Option 路径）
 ```
 
-断言失败时，错误包含实际类型与目标类型。nil 接口断言失败；类型匹配的 typed nil 断言成功并保留原值，这与将 typed nil 视为缺失的 `OfNullable` 不同。返回结果可继续使用 `Map`、`FlatMap`、`OrElse` 或 `Unwrap`。
+- `objects.TryCast[T](v any) option.Option[T]` —— present / absent 的 Option 形态；可与 `Map`、`OrElse`、`Filter` 链式组合。
+- `objects.Cast[T](v any) result.Result[T]` —— success / failure 的 Result 形态；可与 `Map`、`Recover`、`OrElse` 链式组合。
 
-## 如何选择
+失败的断言返回形式为 `objects.Cast: cannot assert <actual> as <target>` 的 error。nil 接口失败；类型匹配的 typed nil 成功且原样保留（不像 `option.OfNullable` 把 typed nil 当成 absent）。完整行为、错误消息格式、与 `TryCast` 的对比见 [`utils/objects`](../utils/README-cn.md#castt--trycastt)。
 
-| 场景 | 用 |
+## 它们之间怎么选
+
+| 问题 | 用 |
 | --- | --- |
-| 可能缺值，没有附带失败细节 | `Option[T]` |
-| 成功返回值，或失败返回 error | `Result[T]` |
-| 两种不同的成功 / 失败类别，或两种值类型 | `Either[L, R]` |
+| 可能有一个值或没有，没有关联的失败原因 | `option.Option[T]` |
+| 总是成功时返回值、失败时返回错误 | `result.Result[T]` |
+| 两种不同的成功 / 失败分类，或两个值类型 | `either.Either[L, R]` |
+| 需要不会 panic 的类型化类型断言 | `objects.Cast[T]` / `objects.TryCast[T]` |
 
-`Option` 是零或一。`Result` 是成功或失败（失败总带标准 `error`）。`Either` 是通用的——两个分支可以是任何类型，包括两种不同的 error 类型，如果想在标准 `error` 之上做错误分类。
+`Option` 是零或一。`Result` 是成功或失败（失败必然带标准 `error`）。`Either` 通用 —— 两侧可以是任意类型，包括两种不同 error 类型做错误分类的场景。`Cast` / `TryCast` 是类型断言的包装；要走 Result 链选 `Cast`，要跟 Option 组合子组合选 `TryCast`。
 
-实际使用：
+实践示例：
 
-- `Map[K]V.Get(key)` 可能 miss → `Option[V]`。
-- 数据库查询返回一行或错误 → `Result[Row]`。
-- 可能返回 `T` 或配置错误的函数 → `Either[ConfigError, T]`。
+- `Map[K]V.Get(key)` 可能未命中 → `option.Option[V]`。
+- 数据库查询返回一行或出错 → `result.Result[Row]`。
+- 可能产出 `T` 或一个 config error 的函数 → `either.Either[ConfigError, T]`。
+- 把 `any` 反射成具体类型或 interface → `objects.Cast[T]`（Result）或 `objects.TryCast[T]`（Option）。
 
-## 相关阅读
+## 与其他包的关系
 
-- [`collections`](../collections/README-cn.md) 里所有「可能缺席」的访问器都返回 `adtOption[T]`：`ArrayList.Get` / `First` / `Last` / `Find` / `MinBy` / `MaxBy`，`Stack` / `Queue` / `Deque` 的 `Pop` / `Peek` / `Front` / `Back`，`Stream.First` / `Last` / `Find`。
-- [`utils/json`](../utils/json/README-cn.md) 用 `adtResult[T]` 作为编解码返回值。
-- [`reactivex.Single[T]`](../reactivex/README-cn.md#singlet) / [`reactivex.Maybe[T]`](../reactivex/README-cn.md#maybet) —— 惰性异步值句柄，生产者与 Await 分别返回 `Result[T]` / `Result[Option[T]]`。复制后共享执行和缓存结果；Maybe 的空完成是 `Success(Empty[T]())`。
+- [`collections`](../collections/README-cn.md) 里所有"可能缺失"的访问器都返回 `option.Option[T]`：`ArrayList.Get` / `First` / `Last` / `Find` / `MinBy` / `MaxBy`，`Stack` / `Queue` / `Deque` 的 `Pop` / `Peek` / `Front` / `Back`，以及 `Stream.First` / `Last` / `Find`。
+- [`utils/json`](../utils/README-cn.md#utilsjson) 用 `result.Result[T]` 作为编解码返回值。
+- [`reactivex.Single[T]`](../reactivex/README-cn.md#singlet) / [`reactivex.Maybe[T]`](../reactivex/README-cn.md#maybet) —— 懒求值的异步值句柄，其生成器和 `Await` 方法返回 `result.Result[T]` / `result.Result[option.Option[T]]`。副本共享执行与缓存结果；空 Maybe 完成是 `result.Success(option.Empty[T]())`。
+- [`utils/objects`](../utils/README-cn.md#utilsobjects) 持有基于反射的内省辅助函数：`IsNil`、`Equals`、`Cast`、`TryCast`。

@@ -70,10 +70,10 @@ name := control.IfGet(user != nil,
 
 The selected callback must be non-nil or the call panics; the unselected callback may be nil. Expressions that create callbacks are still evaluated before the call, so deferred work must be inside their bodies.
 
-For optional values, [`adt.Option`](../adt/README.md) expresses presence or absence directly. With `github.com/qianwj/typed/adt` imported, the same `user` can be handled as:
+For optional values, [`option.Option`](../adt/README.md) expresses presence or absence directly. With `github.com/qianwj/typed/adt/option` imported, the same `user` can be handled as:
 
 ```go
-name := adt.OfNullable(user).
+name := option.OfNullable(user).
     Map(func(u *User) string { return u.Name }).
     OrElse("anonymous")
 ```
@@ -189,7 +189,9 @@ Methods on `TypeMatcher` / `TypeChain[R]`:
 
 ```go
 import "github.com/qianwj/typed/control/match"
-import "github.com/qianwj/typed/adt"
+import (
+    "github.com/qianwj/typed/adt/option"
+)
 
 desc := match.Value(httpStatus).
     Case(match.In(200, 201, 204), func(code int) string { return "ok" }).

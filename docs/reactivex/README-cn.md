@@ -33,7 +33,7 @@
 import "github.com/qianwj/typed/reactivex"
 ```
 
-`Single` 和 `Maybe` 的阻塞消费返回 `github.com/qianwj/typed/adt` 中的类型，本模块因此依赖 `adt`。
+`Single` 和 `Maybe` 的阻塞消费返回 `adt` 子包里的值类型 —— `Single` 是 `result.Result[T]`,`Maybe` 是 `result.Result[option.Option[T]]`。本模块因此依赖 `adt/result` 和 `adt/option`。
 
 ## 核心类型
 
@@ -219,18 +219,18 @@ func (s *Subject[T]) OnComplete()
 `Single` 以一个值或一个错误结束。生产者最多执行一次，多次等待共享同一个结果。
 
 ```go
-func NewSingle[T any](fn func() adt.Result[T]) Single[T]
+func NewSingle[T any](fn func() result.Result[T]) Single[T]
 func (s Single[T]) Subscribe(onSuccess func(T), onError func(error)) Subscription
 func (s Single[T]) Done() bool
 func (s Single[T]) Map[R any](f func(T) R) Single[R]
 func (s Single[T]) FlatMap[R any](f func(T) Single[R]) Single[R]
 func (s Single[T]) Zip[U, R any](other Single[U], combine func(T, U) R) Single[R]
 func (s Single[T]) AndThen[R any](next Single[R]) Single[R]
-func (s Single[T]) Await() adt.Result[T]
-func (s Single[T]) AwaitWithContext(ctx context.Context) adt.Result[T]
+func (s Single[T]) Await() result.Result[T]
+func (s Single[T]) AwaitWithContext(ctx context.Context) result.Result[T]
 ```
 
-生产者和 `Await` 均返回 `Result[T]`：成功为 `Success(value)`，失败为 `Failure[T](err)`。适配已有的 `(T, error)` 函数时，可以在生产者闭包中返回 `adt.Wrap(loadConfig())`。可以直接调用 Result 的 `Map`、`OrElse` 等方法，也可以通过 `single.Await().Unwrap()` 转成 `(T, error)`。
+生产者和 `Await` 均返回 `Result[T]`：成功为 `Success(value)`，失败为 `Failure[T](err)`。适配已有的 `(T, error)` 函数时，可以在生产者闭包中返回 `result.Wrap(loadConfig())`。可以直接调用 Result 的 `Map`、`OrElse` 等方法，也可以通过 `single.Await().Unwrap()` 转成 `(T, error)`。
 
 `AwaitWithContext` 在等待取消或超时时返回 `Failure(ctx.Err())`。已完成的结果优先于 context 的取消状态；尚未完成时，已取消的 context 会阻止生产者启动。取消等待不会停止已运行的生产者，也不会覆盖其最终结果。
 
@@ -247,15 +247,15 @@ func (s Single[T]) AwaitWithContext(ctx context.Context) adt.Result[T]
 `Maybe` 在 Single 的基础上增加“正常完成但没有值”的状态。生产者返回 `Result[Option[T]]`，外层区分成功和失败，内层区分有值和空完成。
 
 ```go
-func NewMaybe[T any](fn func() adt.Result[adt.Option[T]]) Maybe[T]
+func NewMaybe[T any](fn func() result.Result[option.Option[T]]) Maybe[T]
 func (m Maybe[T]) Subscribe(onSuccess func(T), onComplete func(), onError func(error)) Subscription
 func (m Maybe[T]) Done() bool
 func (m Maybe[T]) Map[R any](f func(T) R) Maybe[R]
 func (m Maybe[T]) FlatMap[R any](f func(T) Maybe[R]) Maybe[R]
 func (m Maybe[T]) Zip[U, R any](other Maybe[U], combine func(T, U) R) Maybe[R]
 func (m Maybe[T]) AndThen[R any](next Maybe[R]) Maybe[R]
-func (m Maybe[T]) Await() adt.Result[adt.Option[T]]
-func (m Maybe[T]) AwaitWithContext(ctx context.Context) adt.Result[adt.Option[T]]
+func (m Maybe[T]) Await() result.Result[option.Option[T]]
+func (m Maybe[T]) AwaitWithContext(ctx context.Context) result.Result[option.Option[T]]
 ```
 
 外层 Result 表示成功或失败，内层 Option 表示成功完成后有没有值：
@@ -270,8 +270,8 @@ func (m Maybe[T]) AwaitWithContext(ctx context.Context) adt.Result[adt.Option[T]
 使用 `Success(Of(value))` 时，`0` 或 nil 仍表示有值。context 和已完成结果的优先级与 Single 相同。
 
 ```go
-value, err := reactivex.NewMaybe(func() adt.Result[adt.Option[string]] {
-    return adt.Success(adt.Empty[string]())
+value, err := reactivex.NewMaybe(func() result.Result[option.Option[string]] {
+    return result.Success(option.Empty[string]())
 }).Await().Unwrap()
 if err != nil {
     return err

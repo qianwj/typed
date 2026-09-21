@@ -68,10 +68,10 @@ name := control.IfGet(user != nil,
 
 选中的回调为 nil 时会 panic；未选中的回调可以为 nil。创建回调的表达式仍然在调用前求值，因此需要延迟的计算必须放进回调体内。
 
-对于可选值，可以用 [`adt.Option`](../adt/README-cn.md) 直接表达存在或缺失。导入 `github.com/qianwj/typed/adt` 后，上面的 `user` 也可以这样处理：
+对于可选值，可以用 [`option.Option`](../adt/README-cn.md) 直接表达存在或缺失。导入 `github.com/qianwj/typed/adt/option` 后，上面的 `user` 也可以这样处理：
 
 ```go
-name := adt.OfNullable(user).
+name := option.OfNullable(user).
     Map(func(u *User) string { return u.Name }).
     OrElse("匿名")
 ```
@@ -187,7 +187,9 @@ func Type(value any) TypeMatcher
 
 ```go
 import "github.com/qianwj/typed/control/match"
-import "github.com/qianwj/typed/adt"
+import (
+    "github.com/qianwj/typed/adt/option"
+)
 
 desc := match.Value(httpStatus).
     Case(match.In(200, 201, 204), func(code int) string { return "ok" }).

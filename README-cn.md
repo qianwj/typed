@@ -66,15 +66,18 @@ profiles := lists.ArrayListOf(users...).
 
 ```bash
 go get github.com/qianwj/typed/collections
-go get github.com/qianwj/typed/adt
-go get github.com/qianwj/typed/adt
-go get github.com/qianwj/typed/adt
+# 按需导入三个子包,每个都是独立可用的 module。
+go get github.com/qianwj/typed/adt/option
+go get github.com/qianwj/typed/adt/result
+go get github.com/qianwj/typed/adt/either
 go get github.com/qianwj/typed/reactivex
 go get github.com/qianwj/typed/control
 go get github.com/qianwj/typed/concurrency
 go get github.com/qianwj/typed/utils/objects
 go get github.com/qianwj/typed/utils/json
 ```
+
+`adt` 模块作为这三个子包的命名空间存在,但本身不再导出符号 —— 所以刻意不写 `go get github.com/qianwj/typed/adt`。
 
 每个子包是独立的 Go module,按需引入即可。需要 **Go 1.27+** 才能使用具体类型上的泛型方法。
 
@@ -84,8 +87,12 @@ go get github.com/qianwj/typed/utils/json
 import (
     "github.com/qianwj/typed/collections"
     "github.com/qianwj/typed/collections/lists"
-    "github.com/qianwj/typed/adt"
-    "github.com/qianwj/typed/adt"
+        "github.com/qianwj/typed/adt/option"
+    "github.com/qianwj/typed/adt/result"
+    "github.com/qianwj/typed/adt/either"
+        "github.com/qianwj/typed/adt/option"
+    "github.com/qianwj/typed/adt/result"
+    "github.com/qianwj/typed/adt/either"
 )
 
 // 立即执行的 transform
@@ -103,7 +110,7 @@ s.Push(1); s.Push(2); s.Push(3)
 top := s.Pop().OrElse(0) // 3
 
 // Result: 把 (T, error) 串成组合子链
-v, err := adt.Wrap(loadConfig(path)).
+v, err := result.Wrap(loadConfig(path)).
     MapError(func(err error) error { return fmt.Errorf("config %s: %w", path, err) }).
     Map(func(b []byte) Config { return parseConfig(b) }).
     Unwrap()
@@ -132,7 +139,7 @@ use(v)
 
 - **类型安全优先。** 优先使用 Go 泛型,尽量避免 `any`、反射和运行时类型断言。`Option[T]` 用显式的 `present` 标志位,而不是依赖 nil 检查,所以它对值类型(`int`、`string`、`struct{}` 等)也有效。
 - **具体类型优先于接口。** `ArrayList[T]` 等都是具体泛型类型,不是接口。Go 1.27 的泛型方法(`Map[R]`、`FlatMap[R]`、`Reduce[R]`)只能在具体接收者上工作;接口无法让这些方法返回接口类型,会破坏链式调用。
-- **基于 Option 的访问。** 任何可能"缺失"的访问器都返回 `adt.Option[T]` 而不是 `(T, bool)`。这一约定在 `ArrayList.Get / First / Last / Find / MinBy / MaxBy / RemoveFirst / RemoveLast`、`LinkedList`、`Stack`、`Queue`、`Deque` 中保持一致。
+- **基于 Option 的访问。** 任何可能"缺失"的访问器都返回 `option.Option[T]` 而不是 `(T, bool)`。这一约定在 `ArrayList.Get / First / Last / Find / MinBy / MaxBy / RemoveFirst / RemoveLast`、`LinkedList`、`Stack`、`Queue`、`Deque` 中保持一致。
 - **有界内存。** `ArrayList` 使用 head offset 布局并周期性压缩,所以长期从头部排空的列表的保留容量,被"在飞元素的高水位 + 64"这个常数所界定,而不是被该列表曾经达到过的历史最大值所界定。`Stack.Pop`、`ArrayList.RemoveFirst / RemoveLast`、`Deque.PopFront / PopBack` 会把释放的槽位清零,以便运行时的可达性扫描不会让被弹出元素的引用继续存活。
 - **可选惰性。** 集合操作是立即执行的;`Stream[T]` 是显式的惰性层,基于 Go 的 `iter.Seq[T]` 实现。
 - **可组合性。** 集合、迭代器和 `Stream` 可以组合成新的数据源;`Stream()` 的快照契约保证源集合的后续变更不会泄漏到进行中的管道。
@@ -164,12 +171,12 @@ use(v)
 
 | 类型 | 源码 | 说明 |
 | --- | --- | --- |
-| `adt.Option[T]` | `adt` | 存在 / 缺失的值,不依赖对 `T` 的 nil 检查。 |
-| `adt.Either[L, R]` | `adt` | tagged-union 值类型;约定 `Left` = 失败、`Right` = 成功。安全访问器返回 `Option`;`Fold` 是选分支的规范组合子。 |
-| `adt.Result[T]` | `adt` | 成功 / 失败;`Unwrap` 返回 `(T, error)`,`Wrap` 是从 `(T, error)` 到 `Result[T]` 的正向桥,`Recover` 是错误感知的 fallback,总返回 `T`。 |
+| `option.Option[T]` | `adt/option` | 存在 / 缺失的值,不依赖对 `T` 的 nil 检查。 |
+| `result.Result[T]` | `adt/result` | 成功 / 失败;`Unwrap` 返回 `(T, error)`,`Wrap` 是从 `(T, error)` 到 `Result[T]` 的正向桥,`Recover` 是错误感知的 fallback,总返回 `T`。 |
+| `either.Either[L, R]` | `adt/either` | tagged-union 值类型;约定 `Left` = 失败、`Right` = 成功。安全访问器返回 `Option`;`Fold` 是选分支的规范组合子。 |
 | `json.Encode[T] / Decode[T]` | `utils/json` | 基于 `encoding/json/v2` 的 `Result` 风格编解码。 |
 | `objects.Equaler`(接口,可选用) | `utils/objects` | 提示接口 `Equal(any) bool`;`Equals` 不要求类型实现它。 |
-| `objects.IsNil[T]`、`objects.Equals[T]` | `utils/objects` | 基于反射的 nil 检查和相等分派(支持 typed nil、`func (T) Equal(T) bool`、`time.Time.Equal`)。 |
+| `objects.IsNil[T]`、`objects.Equals[T]`、`objects.Cast[T]`、`objects.TryCast[T]` | `utils/objects` | 基于反射的 nil 检查、相等分派(支持 typed nil、`func (T) Equal(T) bool`、`time.Time.Equal`)和类型断言(`TryCast` 返回 `Option[T]`,`Cast` 返回 `Result[T]`)。 |
 
 ### 控制流
 
@@ -179,7 +186,7 @@ use(v)
 | `control.If[T](condition, onTrue, onFalse)` / `IfGet[T](condition, onTrue, onFalse)` | `control` | `If` 从提前求值的参数中取值；`IfGet` 只执行选中的回调，恰好一次。 |
 | `match.Pattern[T]`、`match.Value[T]`、`match.Type(any)` | `control/match` | 首个匹配获胜的模式匹配:`Pattern[T]` 测试值,`Type` 按动态类型分派。 |
 
-受 Go 实参求值规则限制，`If(user != nil, user.Name, "匿名")` 在 user 为 nil 时仍会 panic。可用 `IfGet` 回调，或通过 `adt.OfNullable(user).Map(...).OrElse(...)` 表达可选值。示例与编译器语义说明见[条件取值文档](./docs/control/README-cn.md#if-与-ifget)。
+受 Go 实参求值规则限制，`If(user != nil, user.Name, "匿名")` 在 user 为 nil 时仍会 panic。可用 `IfGet` 回调，或通过 `option.OfNullable(user).Map(...).OrElse(...)` 表达可选值。示例与编译器语义说明见[条件取值文档](./docs/control/README-cn.md#if-与-ifget)。
 
 ### 响应式流
 
@@ -187,8 +194,8 @@ use(v)
 | --- | --- | --- |
 | `reactivex.Flowable[T]`、`Publisher[T]`、`Subscriber[T]` | `reactivex` | 强类型异步流,显式需求(`Subscription.Request(n)`)与 `OnError` / `OnComplete` 终止信号。 |
 | `reactivex.Subject[T]` | `reactivex` | 热多播发布者 + 订阅者;通过 `WithBuffer` / `WithOverflow` 配置。 |
-| `reactivex.Single[T]` | `reactivex` | 惰性计算，缓存一个值或错误。生产者和 `Await` / `AwaitWithContext` 均返回 `adt.Result[T]`。 |
-| `reactivex.Maybe[T]` | `reactivex` | 惰性计算，缓存有值、空完成或错误。生产者和 `Await` / `AwaitWithContext` 均返回 `adt.Result[adt.Option[T]]`。 |
+| `reactivex.Single[T]` | `reactivex` | 惰性计算，缓存一个值或错误。生产者和 `Await` / `AwaitWithContext` 均返回 `result.Result[T]`。 |
+| `reactivex.Maybe[T]` | `reactivex` | 惰性计算，缓存有值、空完成或错误。生产者和 `Await` / `AwaitWithContext` 均返回 `result.Result[option.Option[T]]`。 |
 | `ToFlowable` / `FirstElement` / `FirstOrError` | `reactivex` | 将 Single/Maybe 转为流，或将流的首元素转为 Maybe/Single。 |
 | `reactivex.OverflowStrategy` | `reactivex` | `OverflowBlock` / `OverflowDropLatest` / `OverflowDropOldest` / `OverflowKeepLatest` / `OverflowError`。 |
 | 源:`Just` / `FromSlice` / `FromChannel` / `FromChannelWithOptions` / `FromSeq` / `Create` / `Interval` | `reactivex` | 冷、热源构造器。 |
@@ -197,10 +204,10 @@ use(v)
 `Flowable`、`Single`、`Maybe` 均使用值接收器，构造函数和算子返回值句柄。复制 Single/Maybe 仍共享同一次执行和缓存结果；复制 Flowable 共享源函数，每次订阅独立创建算子状态。三者的零值都不可用，请通过提供的 API 创建。
 
 ```go
-values, err := reactivex.NewSingle(func() adt.Result[int] {
-    return adt.Success(3)
+values, err := reactivex.NewSingle(func() result.Result[int] {
+    return result.Success(3)
 }).FlatMap(func(n int) reactivex.Single[int] {
-    return reactivex.NewSingle(func() adt.Result[int] { return adt.Success(n * 2) })
+    return reactivex.NewSingle(func() result.Result[int] { return result.Success(n * 2) })
 }).ToFlowable().ToSlice(ctx) // []int{6}, nil
 
 empty := reactivex.Just[int]().FirstElement(ctx).Await() // Success(Empty[int]())
@@ -213,10 +220,10 @@ Single/Maybe 通过完成回调组合，不为每层算子保留等待的 gorout
 
 | 类型 | 源码 | 说明 |
 | --- | --- | --- |
-| `BoundedBlockingQueue[T]` | `concurrency` | 固定容量 FIFO(容量向上取整到 2 的幂);`Push` / `Poll` 阻塞,`TryPush` / `TryPoll` 不阻塞;`TryPoll` 返回 `adt.Option[T]`。`chan T` 的薄泛型包装。热路径上 `0 B/op`、`0 allocs/op`。 |
+| `BoundedBlockingQueue[T]` | `concurrency` | 固定容量 FIFO(容量向上取整到 2 的幂);`Push` / `Poll` 阻塞,`TryPush` / `TryPoll` 不阻塞;`TryPoll` 返回 `option.Option[T]`。`chan T` 的薄泛型包装。热路径上 `0 B/op`、`0 allocs/op`。 |
 | `UnboundedBlockingQueue[T]` | `concurrency` | 无界 FIFO;`Push` 永不阻塞,`Poll` 在空队列时阻塞。底层是环形缓冲区 + `sync.Mutex` + `*sync.Cond`。API 表面和 `BoundedBlockingQueue` 一致。 |
 | `Group` | `concurrency` | `errgroup` 风格的结构化并发,两种失败策略 —— `Strict`(任何任务失败即失败,ctx 取消兄弟)与 `BestEffort`(任务跑完,只有全部成功才成功,否则返回 `*BestEffortError`)。直接构建在 `sync.WaitGroup` 上,零外部依赖。 |
-| `Pool[T]` | `concurrency` | `sync.Pool` 的泛型封装，通过 `NewPool(creator)`、`Get() adt.Option[T]`、`Put(T)` 复用临时对象。无值或 nil 结果返回空 Option；调用方负责重置，并在归还后停止访问。 |
+| `Pool[T]` | `concurrency` | `sync.Pool` 的泛型封装，通过 `NewPool(creator)`、`Get() option.Option[T]`、`Put(T)` 复用临时对象。无值或 nil 结果返回空 Option；调用方负责重置，并在归还后停止访问。 |
 
 ## 文档导航
 
@@ -227,10 +234,8 @@ Single/Maybe 通过完成回调组合，不为每层算子保留等待的 gorout
 - [control](./docs/control/README-cn.md) —— `If` / `IfGet`、`Repeat` / `RepeatE` 与 `control/match`
 - [reactivex](./docs/reactivex/README-cn.md) —— `Flowable` / `Single` / `Maybe` / `Subject`、背压、组合与类型转换
 - [concurrency](./docs/concurrency/README-cn.md) —— 阻塞队列、`Group`、`Semaphore` 与 `Pool[T]`
-- [adt](./docs/adt/README-cn.md) —— `Option[T]`
-- [adt](./docs/adt/README-cn.md) —— `Result[T]`
-- [utils/objects](./docs/utils/objects/README-cn.md) —— `IsNil` / `Equals`
-- [utils/json](./docs/utils/json/README-cn.md) —— `Encode` / `Decode`,基于 `encoding/json/v2`
+- [adt](./docs/adt/README-cn.md) —— `Option[T]` / `Result[T]` / `Either[L, R]`,分别位于 `adt/option`、`adt/result`、`adt/either` 子包
+- [utils](./docs/utils/README-cn.md) —— `utils/objects`(`IsNil` / `Equals` / `Cast` / `TryCast`)和 `utils/json`(`Encode` / `Decode`)
 
 ## 操作符参考
 
@@ -253,7 +258,7 @@ Single/Maybe 通过完成回调组合，不为每层算子保留等待的 gorout
 | `reduce` | `Reduce` |
 | `collect(toList())` | `Collect` |
 | `forEach` | `ForEach` |
-| `Option.of` / `ofNullable` | `adt.Of` / `adt.OfNullable` |
+| `Option.of` / `ofNullable` | `option.Of` / `option.OfNullable` |
 | `Option.orElse` | `OrElse` |
 | `Stream` lazy | `Stream[T]` |
 | `IntStream.range` | `Range(start, end) Stream[T]` |
@@ -299,10 +304,10 @@ adults := lists.ArrayListOf(users...).
 `Result[T]` 是类型化的 `(T, error)` 载体:
 
 ```go
-v, err := adt.Success(42).Unwrap()
+v, err := result.Success(42).Unwrap()
 if err != nil { return err }
 
-port, _ := adt.Wrap(lookupPort()).
+port, _ := result.Wrap(lookupPort()).
     Recover(func(err error) int { return 8080 }).
     Unwrap() // err 始终为 nil
 ```
@@ -395,8 +400,8 @@ Go 1.23 引入了 `iter.Seq`、`iter.Seq2` 以及对函数迭代器的 `for rang
 review 流程会顺畅得多。
 
 - **按 module 划定范围。** 每个顶层包(`collections`、`control`、
-  `reactivex`、`concurrency`、`adt`、`adt`、
-  `utils/objects`、`utils/json`)都是 **独立的 Go module**,拥有各自的
+  `reactivex`、`concurrency`、`adt`、`utils/objects`、
+  `utils/json`)都是 **独立的 Go module**,拥有各自的
   tag 前缀(见 [稳定性与 SemVer](#稳定性与-semver))。跨多个 module 的
   修改,必须在 PR 描述里明确点出,并说明为什么需要跨 module 联动;否则
   维护者会让你拆 PR。
@@ -424,7 +429,7 @@ review 流程会顺畅得多。
 go work init ./adt ./utils ./collections ./control ./reactivex ./concurrency
 ```
 
-CI 的测试、lint 和覆盖率任务都会创建同样的 workspace，让兄弟模块的 import 使用本次 checkout 的源码。`go.work` 和 `go.work.sum` 不提交。`adt` 只依赖标准库，`utils/json` 单向依赖 `adt`。
+CI 的测试、lint 和覆盖率任务都会创建同样的 workspace，让兄弟模块的 import 使用本次 checkout 的源码。`go.work` 和 `go.work.sum` 不提交。`adt` 模块本身不再导出符号 —— `adt/option`、`adt/result`、`adt/either` 之间以及 `utils/json` → `adt/result` 的依赖都是单向的、可以独立 go get。
 
 每个模块仍通过 `go.mod` 和 `go.sum` 记录发布依赖，可用 `GOWORK=off` 单独检查这些版本。保留正常的校验机制；`checksum mismatch` 表示下载内容与记录不一致，需要核对发布内容后再更新 `go.sum`。后续改动应发布新版本，不移动已有标签。
 

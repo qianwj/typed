@@ -72,11 +72,11 @@ profiles := stream.Of(users...).
 | `collections/lists` | (sub-module) | `ArrayList[T]`, `LinkedList[T]` with fluent transforms |
 | `collections/queues` | (sub-module) | `Queue[T]`, `Deque[T]`, `PriorityQueue[T]` |
 | `collections/stream` | (sub-module) | `Stream[T]` — the fluent lazy layer over `iter.Seq[T]` |
-| `adt` | `github.com/qianwj/typed/adt` | `Option[T]`, `Result[T]`, `Either[L, R]` |
+| `adt` | `github.com/qianwj/typed/adt` | Umbrella module; value types live in `adt/option`, `adt/result`, `adt/either` |
 | `reactivex` | `github.com/qianwj/typed/reactivex` | `Flowable[T]`, `Subject[T]`, `Single[T]`, `Maybe[T]`, backpressure |
 | `concurrency` | `github.com/qianwj/typed/concurrency` | `BoundedBlockingQueue[T]`, `UnboundedBlockingQueue[T]`, `Group`, `Semaphore`, `Pool[T]` |
 | `control` | `github.com/qianwj/typed/control` | `If`/`IfGet`, `Repeat`/`RepeatE`, pattern matching |
-| `utils/objects` | `github.com/qianwj/typed/utils/objects` | `IsNil[T]`, `Equals[T]` |
+| `utils/objects` | `github.com/qianwj/typed/utils/objects` | `IsNil[T]`, `Equals[T]`, `Cast[T]` / `TryCast[T]` |
 | `utils/json` | `github.com/qianwj/typed/utils/json` | `Encode[T]`, `Decode[T]` (Result-style on `encoding/json/v2`) |
 
 Each top-level package and sub-package is its own Go module — pull in
@@ -96,13 +96,18 @@ only what you use.
 
 ```bash
 go get github.com/qianwj/typed/collections
-go get github.com/qianwj/typed/adt
+# Pick whichever value-type subpackages you need; each is its own import.
+go get github.com/qianwj/typed/adt/option
+go get github.com/qianwj/typed/adt/result
+go get github.com/qianwj/typed/adt/either
 go get github.com/qianwj/typed/reactivex
 go get github.com/qianwj/typed/control
 go get github.com/qianwj/typed/concurrency
 go get github.com/qianwj/typed/utils/objects
 go get github.com/qianwj/typed/utils/json
 ```
+
+The `adt` umbrella module exists as a namespace for the three subpackages; it exports no symbols of its own, so `go get github.com/qianwj/typed/adt` is intentionally omitted.
 
 Requires **Go 1.27+** for generic methods on concrete types.
 
@@ -114,7 +119,9 @@ import (
     "github.com/qianwj/typed/collections/lists"
     "github.com/qianwj/typed/collections/queues"
     "github.com/qianwj/typed/collections/stream"
-    "github.com/qianwj/typed/adt"
+        "github.com/qianwj/typed/adt/option"
+    "github.com/qianwj/typed/adt/result"
+    "github.com/qianwj/typed/adt/either"
 )
 
 // Eager fluent transform
@@ -136,7 +143,7 @@ profiles := stream.Of(users...).
 top := collections.NewStack[int]().Push(1).Push(2).Push(3).Pop().OrElse(0)
 
 // Result: thread a (T, error) through combinators
-v, err := adt.Wrap(loadConfig(path)).
+v, err := result.Wrap(loadConfig(path)).
     MapError(func(err error) error { return fmt.Errorf("config %s: %w", path, err) }).
     Map(func(b []byte) Config { return parseConfig(b) }).
     Unwrap()
@@ -181,11 +188,11 @@ for top3.Size() > 0 {
 
 | Type | Source | Notes |
 |---|---|---|
-| `adt.Option[T]` | `adt` | Present / absent value; explicit `present` flag, no nil check on `T`. |
-| `adt.Result[T]` | `adt` | Success / failure. `Wrap` / `Unwrap` bridge to `(T, error)`. `Recover` for error-aware fallback. |
-| `adt.Either[L, R]` | `adt` | Tagged-union; safe accessors return `Option`. `Fold` for branch-pick. |
+| `option.Option[T]` | `adt/option` | Present / absent value; explicit `present` flag, no nil check on `T`. |
+| `result.Result[T]` | `adt/result` | Success / failure. `Wrap` / `Unwrap` bridge to `(T, error)`. `Recover` for error-aware fallback. |
+| `either.Either[L, R]` | `adt/either` | Tagged-union; safe accessors return `Option`. `Fold` for branch-pick. |
 | `json.Encode[T]` / `Decode[T]` | `utils/json` | `encoding/json/v2`-backed `Result`-style codec. |
-| `objects.IsNil[T]`, `objects.Equals[T]` | `utils/objects` | Reflection-based nil check and equality dispatch. |
+| `objects.IsNil[T]`, `objects.Equals[T]`, `objects.Cast[T]`, `objects.TryCast[T]` | `utils/objects` | Reflection-based nil check, equality dispatch, and typed type-assertion. |
 
 ### Reactive streams
 
@@ -200,10 +207,10 @@ for top3.Size() > 0 {
 `Flowable`, `Single`, and `Maybe` use value receivers and return value handles from constructors and operators. Copying a Single or Maybe shares its execution and cached result; copying a Flowable shares its source function, with fresh operator state per subscription. Construct them through the provided APIs; their zero values are not usable.
 
 ```go
-values, err := reactivex.NewSingle(func() adt.Result[int] {
-    return adt.Success(3)
+values, err := reactivex.NewSingle(func() result.Result[int] {
+    return result.Success(3)
 }).FlatMap(func(n int) reactivex.Single[int] {
-    return reactivex.NewSingle(func() adt.Result[int] { return adt.Success(n * 2) })
+    return reactivex.NewSingle(func() result.Result[int] { return result.Success(n * 2) })
 }).ToFlowable().ToSlice(ctx) // []int{6}, nil
 
 empty := reactivex.Just[int]().FirstElement(ctx).Await() // Success(Empty[int]())
@@ -315,10 +322,10 @@ to a resource; `Pool[T]` for temporary object reuse.
 `Result[T]` is the typed `(T, error)` carrier:
 
 ```go
-v, err := adt.Success(42).Unwrap()
+v, err := result.Success(42).Unwrap()
 if err != nil { return err }
 
-port, _ := adt.Wrap(lookupPort()).
+port, _ := result.Wrap(lookupPort()).
     Recover(func(err error) int { return 8080 }).
     Unwrap() // err is always nil
 ```
@@ -337,12 +344,11 @@ Per-package API reference and examples, in English and Chinese:
 
 - [docs/README.md](./docs/README.md) — index, with per-module roadmaps
 - [collections](./docs/collections/README.md) — `ArrayList`, `LinkedList`, `HashMap`, `HashSet`, `Stack`, `Queue`, `Deque`, `PriorityQueue`, `Stream`, `Range`
-- [adt](./docs/adt/README.md) — `Option[T]`, `Result[T]`, `Either[L, R]`
+- [adt](./docs/adt/README.md) — `Option[T]`, `Result[T]`, `Either[L, R]` (each in its own subpackage; the `adt` umbrella is doc-only)
 - [reactivex](./docs/reactivex/README.md) — `Flowable`, `Single`, `Maybe`, `Subject`, backpressure, composition and conversions
 - [concurrency](./docs/concurrency/README.md) — blocking queues, `Group`, `Semaphore`, `Pool[T]`
 - [control](./docs/control/README.md) — `If`/`IfGet`, `Repeat`/`RepeatE`, pattern matching
-- [utils/objects](./docs/utils/objects/README.md) — `IsNil`, `Equals`
-- [utils/json](./docs/utils/json/README.md) — `Encode`/`Decode` on `encoding/json/v2`
+- [utils](./docs/utils/README.md) — `IsNil` / `Equals` / `Cast` / `TryCast` (in `utils/objects`), `Encode` / `Decode` (in `utils/json`)
 
 ## Stability and SemVer
 
@@ -490,7 +496,7 @@ For changes across modules, initialize a local workspace at the repository root:
 go work init ./adt ./utils ./collections ./control ./reactivex ./concurrency
 ```
 
-CI creates the same workspace for tests, lint, and coverage, so sibling imports use the checked-out source. `go.work` and `go.work.sum` stay untracked. `adt` depends only on the standard library; `utils/json` depends on `adt`.
+CI creates the same workspace for tests, lint, and coverage, so sibling imports use the checked-out source. `go.work` and `go.work.sum` stay untracked. The `adt` umbrella module itself exports no symbols — its three subpackages (`adt/option`, `adt/result`, `adt/either`) are the actual value-type homes, and `utils/json`'s only `adt` dependency is on `adt/result`.
 
 Published dependencies are still recorded in each module's `go.mod` and `go.sum`. Use `GOWORK=off` to check those versions independently. Keep checksum verification enabled. A `checksum mismatch` means the downloaded content differs from the recorded checksum; verify it against the release before updating `go.sum`, and publish changes under a new version instead of moving existing tags.
 

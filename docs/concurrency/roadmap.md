@@ -65,7 +65,7 @@ The package ships these types today:
   slot count is bounded by the initial capacity.
 
 - **`Pool[T]`** — a thin generic wrapper around `sync.Pool` for temporary
-  object reuse. `NewPool(creator)` supplies a factory, `Get() adt.Option[T]`
+  object reuse. `NewPool(creator)` supplies a factory, `Get() option.Option[T]`
   acquires an optional value, and `Put(T)` returns a value for possible reuse. Values may be
   discarded at any time; callers reset them and relinquish access after
   `Put`. A miss without a creator or a nil result (including typed nil)
