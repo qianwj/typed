@@ -2,11 +2,41 @@ package reactivex_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/qianwj/typed/reactivex"
 )
+
+type oneItemSubscriber struct{}
+
+func (oneItemSubscriber) OnSubscribe(sub reactivex.Subscription) { sub.Request(1) }
+func (oneItemSubscriber) OnNext(value int)                       { fmt.Println("next", value) }
+func (oneItemSubscriber) OnComplete()                            { fmt.Println("complete") }
+func (oneItemSubscriber) OnError(err error) {
+	fmt.Println("overflow", errors.Is(err, reactivex.ErrBackpressureOverflow))
+}
+
+// Request one value and leave room for one more. The third value overflows
+// the queue, discarding the pending second value and delivering OnError.
+func ExampleFromChannelWithOptions_overflow() {
+	input := make(chan int, 3)
+	input <- 1
+	input <- 2
+	input <- 3
+	close(input)
+
+	source := reactivex.FromChannelWithOptions(input,
+		reactivex.WithBuffer(1),
+		reactivex.WithOverflow(reactivex.OverflowError),
+	)
+	sub := source.Subscribe(context.Background(), oneItemSubscriber{})
+	<-sub.Done()
+	// Output:
+	// next 1
+	// overflow true
+}
 
 // ExampleJust shows the simplest cold flowable: a fixed list of
 // values that completes after delivering them. ToSlice blocks until
