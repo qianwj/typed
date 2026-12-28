@@ -83,6 +83,11 @@ func FromChannel[T any](ch <-chan T) Flowable[T] {
 // from ch while waiting for space. Buffering or a non-blocking overflow policy
 // dispatches notifications separately from the input reader.
 //
+// ForEach and ToSlice request maximum demand. This does not increase the
+// buffer size: a busy callback can still let the reader fill the queue.
+// To limit demand explicitly, use Subscribe and request a finite number
+// of values in Subscriber.OnSubscribe.
+//
 // Closing ch schedules normal completion after queued values drain. Draining
 // requires demand; errors discard queued values. Cancelling a subscription
 // stops its reader without closing ch. Producers writing to ch must therefore

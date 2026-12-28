@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -94,11 +95,36 @@ func TestFromChannel(t *testing.T) {
 	}
 }
 
-// TestFromChannelWithOptions covers the configurable channel source:
-// WithBuffer controls the pending queue size. The OverflowError
-// path is exercised by TestSubjectOverflowStrategies (the Subject
-// case is more direct to set up without racing with cancellation).
+// TestFromChannelWithOptions covers buffered delivery and overflow.
 func TestFromChannelWithOptions(t *testing.T) {
+	t.Run("overflow while ForEach callback is busy", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			input := make(chan int)
+			release := make(chan struct{})
+			var values []int
+			var terminalErr error
+			source := FromChannelWithOptions(input, WithBuffer(1), WithOverflow(OverflowError))
+			sub := source.ForEach(context.Background(), func(value int) {
+				values = append(values, value)
+				<-release
+			}, func(err error) { terminalErr = err }, nil)
+
+			input <- 1      // in flight
+			input <- 2      // pending
+			input <- 3      // overflows the pending queue
+			synctest.Wait() // let the reader finish before releasing the callback
+			close(release)
+			<-sub.Done()
+
+			if !errors.Is(terminalErr, ErrBackpressureOverflow) {
+				t.Fatalf("got %v, want ErrBackpressureOverflow", terminalErr)
+			}
+			if !reflect.DeepEqual(values, []int{1}) {
+				t.Fatalf("got %v, want only the in-flight value", values)
+			}
+		})
+	})
+
 	t.Run("buffered delivery", func(t *testing.T) {
 		ch := make(chan int, 4)
 		ch <- 1
